@@ -1,0 +1,45 @@
+// Scheduled jobs (pg_cron → pg_net → this function, header x-cron-secret).
+//  ?job=tick  (*/15 min): expire listings, sync dirty cards (F5), flush alerts, delete temp bot replies, review prompts
+//  ?job=daily (17:00 UTC = 01:00 MYT): APC expiry downgrade, events calendar refresh, event card sync
+import { type Ctx, syncCard, flushAlerts, syncEvent, refreshCalendar } from "../_shared/service.ts";
+import { kb } from "../_shared/tg.ts";
+import { json } from "../_shared/db.ts";
+
+export async function runTick(ctx: Ctx) {
+  const [{ fn_expire_listings: expired }] = await ctx.sql`select fn_expire_listings()`;
+  const dirty = await ctx.sql`select ref from listings where tg_message_id is not null and card_synced_at is null limit 100`;
+  for (const d of dirty) await syncCard(ctx, d.ref);
+  const alerts = await flushAlerts(ctx, 300);
+  const trash = await ctx.sql`delete from tg_cleanup where delete_after < now() returning chat_id, message_id`;
+  for (const t of trash) await ctx.tg.del(Number(t.chat_id), Number(t.message_id));
+  // review prompts: accepted applications whose last slot date has passed
+  const due = await ctx.sql`
+    select a.id, l.ref, ap.tg_user_id ap_tg, ap.tg_started_bot ap_ok, po.tg_user_id po_tg, po.tg_started_bot po_ok
+      from applications a join listings l on l.id = a.listing_id
+      join profiles ap on ap.id = a.applicant_id join profiles po on po.id = l.poster_id
+     where a.status = 'accepted' and a.review_prompted_at is null
+       and coalesce((select max(slot_date) from listing_slots s where s.listing_id = l.id), (a.decided_at at time zone 'Asia/Kuala_Lumpur')::date + 7)
+           < (now() at time zone 'Asia/Kuala_Lumpur')::date
+     limit 50`;
+  for (const a of due) {
+    const stars = () => kb([[1, 2, 3, 4, 5].map((n) => ({ text: `${n}⭐`, data: `rv:${a.id}:${n}` }))]);
+    if (a.ap_ok) await ctx.tg.send(Number(a.ap_tg), `How was your locum for <b>${a.ref}</b>? Rate the clinic:`, { reply_markup: stars() });
+    if (a.po_ok) await ctx.tg.send(Number(a.po_tg), `How was the locum for <b>${a.ref}</b>? Rate them:`, { reply_markup: stars() });
+    await ctx.sql`update applications set review_prompted_at = now() where id = ${a.id}`;
+  }
+  return { expired, synced: dirty.length, alerts, cleaned: trash.length, review_prompts: due.length };
+}
+
+export async function runDaily(ctx: Ctx) {
+  const [{ fn_apc_expiry: apc }] = await ctx.sql`select fn_apc_expiry()`;
+  const evs = await ctx.sql`select id from events where status in ('approved','cancelled') and card_synced_at is null limit 50`;
+  for (const e of evs) await syncEvent(ctx, e.id);
+  await refreshCalendar(ctx);
+  return { apc_downgraded: apc, events_synced: evs.length };
+}
+
+export async function handleCron(ctx: Ctx, req: Request) {
+  if (req.headers.get("x-cron-secret") !== ctx.env.CRON_SECRET) return new Response("forbidden", { status: 403 });
+  const job = new URL(req.url).searchParams.get("job") ?? "tick";
+  return json(job === "daily" ? await runDaily(ctx) : await runTick(ctx));
+}

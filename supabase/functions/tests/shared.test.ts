@@ -1,0 +1,205 @@
+import { assert, assertEquals } from "jsr:@std/assert@1";
+import { extract, extractDates, extractRate, extractTime, missingFields, toSen } from "../_shared/extract.ts";
+import { prefilter, moderateListing, type Classifier } from "../_shared/moderate.ts";
+import { renderCard, cardKeyboard, topicKey, renderEvent, fmtRate } from "../_shared/card.ts";
+import { buildInitData, verifyInitData, signSession, verifySession, verifyLoginWidget } from "../_shared/auth.ts";
+import { screenJoin, captcha } from "../_shared/screen.ts";
+import { findPlace } from "../_shared/geo.ts";
+
+const REF = new Date("2026-12-06T04:00:00Z");
+
+Deno.test("toSen: integer sen, no float drift", () => {
+  assertEquals(toSen("40"), 4000);
+  assertEquals(toSen("40.5"), 4050);
+  assertEquals(toSen("0.10"), 10);
+  assertEquals(toSen("1,200"), 120000);
+  assertEquals(toSen("5k"), 500000);
+  assertEquals(toSen("abc"), undefined);
+});
+
+Deno.test("rate parsing", () => {
+  assertEquals(extractRate("RM40/hr or 40% whichever higher"),
+    { rate_amount_sen: 4000, rate_unit: "hour", rate_percent: "40", rate_note: "whichever is higher" });
+  assertEquals(extractRate("Rate: RM 350 per day").rate_amount_sen, 35000);
+  assertEquals(extractRate("Rate: RM 350 per day").rate_unit, "day");
+  assertEquals(extractRate("rm12/hour").rate_unit, "hour");
+  assertEquals(extractRate("Basic RM5,000 + comm").rate_unit, "month");
+  assertEquals(extractRate("35% commission").rate_unit, "percent");
+  assertEquals(extractRate("rate negotiable").negotiable_only, true);
+  assertEquals(extractRate("RM1/hr").rate_amount_sen, 100); // D-2: amount never policed
+});
+
+Deno.test("dates: ranges, lists, numeric, relative, year roll", () => {
+  assertEquals(extractDates("12-14 Dec", REF), ["2026-12-12", "2026-12-13", "2026-12-14"]);
+  assertEquals(extractDates("12, 13 & 20 December", REF), ["2026-12-12", "2026-12-13", "2026-12-20"]);
+  assertEquals(extractDates("on 3 Jan", REF), ["2027-01-03"]);
+  assertEquals(extractDates("date: 15/12", REF), ["2026-12-15"]);
+  assertEquals(extractDates("Dec 24th", REF), ["2026-12-24"]);
+  assertEquals(extractDates("locum tomorrow", REF), ["2026-12-07"]);
+  assertEquals(extractDates("this Saturday", REF), ["2026-12-12"]); // ref is Sunday 6 Dec
+  assertEquals(extractDates("RM40/hr 9am-6pm", REF), []);
+});
+
+Deno.test("times", () => {
+  assertEquals(extractTime("9am-6pm"), { part: "custom", start: "09:00", end: "18:00" });
+  assertEquals(extractTime("time: 9.30am - 5.30pm"), { part: "custom", start: "09:30", end: "17:30" });
+  assertEquals(extractTime("0900-1800"), { part: "custom", start: "09:00", end: "18:00" });
+  assertEquals(extractTime("2pm to 10pm"), { part: "custom", start: "14:00", end: "22:00" });
+  assertEquals(extractTime("full day"), { part: "full_day" });
+});
+
+Deno.test("places: town → district + state; longest alias wins", () => {
+  assertEquals(findPlace("Locum at Subang Jaya"), { state: "Selangor", district: "Petaling", area: "Subang Jaya" });
+  assertEquals(findPlace("clinic in Bangsar"), { state: "Kuala Lumpur", district: "Kuala Lumpur", area: "Bangsar" });
+  assertEquals(findPlace("Kuala Selangor area"), { state: "Selangor", district: "Kuala Selangor", area: "Kuala Selangor" });
+  assertEquals(findPlace("locum KL"), { state: "Kuala Lumpur", district: "Kuala Lumpur" });
+  assertEquals(findPlace("Ipoh"), { state: "Perak", district: "Kinta", area: "Ipoh" });
+  assertEquals(findPlace("must speak BM"), {});
+});
+
+const POST = `URGENT LOCUM DENTIST NEEDED
+📍 Klinik Pergigian Senyum, Puchong
+📅 12 & 13 Dec, 9am-6pm
+💰 RM40/hr or 40% whichever higher
+Contact: Dr Lim 012-345 6789`;
+
+Deno.test("extract: full real-style post", () => {
+  const x = extract(POST, REF);
+  assertEquals(x.kind, "locum_vacancy");
+  assertEquals(x.role_needed, "dentist");
+  assertEquals(x.state, "Selangor");
+  assertEquals(x.district, "Petaling");
+  assertEquals(x.rate_amount_sen, 4000);
+  assertEquals(x.slots.length, 2);
+  assertEquals(x.slots[0], { date: "2026-12-12", part: "custom", start: "09:00", end: "18:00" });
+  assert(x.clinic_name?.startsWith("Klinik Pergigian Senyum"), x.clinic_name);
+  assertEquals(x.contact_name, "Dr Lim");
+  assertEquals(missingFields(x), []);
+});
+
+Deno.test("extract: DSA + missing rate → asks for rate", () => {
+  const x = extract("Need DSA locum at Smile Dental Studio Cheras this Saturday full day. Rate negotiable", REF);
+  assertEquals(x.role_needed, "dsa");
+  assertEquals(x.state, "Kuala Lumpur");
+  assertEquals(x.negotiable_only, true);
+  assertEquals(missingFields(x), ["rate"]);
+});
+
+Deno.test("extract: availability + permanent", () => {
+  assertEquals(extract("Hi I'm available for locum dentist 20 Dec around PJ, RM45/hr", REF).kind, "available");
+  assertEquals(extract("We are hiring full time DSA in Johor Bahru, basic RM2,000", REF).kind, "permanent");
+});
+
+Deno.test("prefilter: strips phone/wa/email; MyKad hard R4; spam R2", () => {
+  const p = prefilter("Call 012-3456789 or wa.me/60123456789, email a@b.com");
+  assert(p.hits.includes("phone") && p.hits.includes("wa_link") && p.hits.includes("email"));
+  assert(!/\d{7}/.test(p.redacted), p.redacted);
+  assertEquals(prefilter("patient IC 900101-14-5678").hardReject, "R4");
+  assertEquals(prefilter("Earn RM5000 passive income with crypto!").hardReject, "R2");
+  assert(prefilter("Chinese speaking preferred").hits.includes("discrim") === false);
+  assert(prefilter("Female only, Malay preferred").hits.includes("discrim"));
+});
+
+Deno.test("moderate: rules path approves complete post; rejects non-dental", async () => {
+  const r = await moderateListing(POST, { now: REF });
+  assertEquals(r.decision, "approve");
+  assertEquals(r.missing, []);
+  assert(!r.pre.redacted.includes("345 6789"));
+  const g = await moderateListing("Locum GP needed at Klinik Kesihatan, RM60/hr", { now: REF });
+  assertEquals(g.decision, "reject"); assertEquals(g.code, "R1");
+  const d = await moderateListing("Locum dentist KL 12 Dec RM40/hr, female only", { now: REF });
+  assertEquals(d.code, "R5");
+});
+
+Deno.test("moderate: classifier merge; R8 and rate flags ignored; low conf → review", async () => {
+  const cls: Classifier = () => Promise.resolve({
+    decision: "approve", rejection_code: null, confidence: 0.95, flags: ["rate_too_low"],
+    fields: { clinic_name: "Senyum Dental", state: "Selangor" },
+  });
+  const r = await moderateListing(POST, { now: REF, classifier: cls, model: "m" });
+  assertEquals(r.decision, "approve"); // rate flag dropped (D-2)
+  assertEquals(r.extracted.clinic_name, "Senyum Dental");
+  const low: Classifier = () => Promise.resolve({ decision: "approve", rejection_code: null, confidence: 0.6, flags: [], fields: {} });
+  assertEquals((await moderateListing(POST, { now: REF, classifier: low })).decision, "review");
+  const r8: Classifier = () => Promise.resolve({ decision: "reject", rejection_code: "R8", confidence: 0.99, flags: [], fields: {} });
+  assertEquals((await moderateListing(POST, { now: REF, classifier: r8 })).decision, "review");
+  const boom: Classifier = () => Promise.reject(new Error("down"));
+  assertEquals((await moderateListing(POST, { now: REF, classifier: boom })).decision, "review");
+});
+
+const CARD = {
+  ref: "V0123", kind: "locum_vacancy" as const, role_needed: "dentist" as const, status: "open" as const,
+  clinic_name: "Klinik Pergigian Senyum", clinic_verified: true, contact_name: "Dr Lim",
+  state: "Selangor", district: "Petaling", area: "Puchong",
+  rate_amount_sen: 4000, rate_unit: "hour", rate_percent: "40.00", rate_note: "whichever is higher",
+  slots: [{ date: "2026-12-12", part: "custom", start: "09:00", end: "18:00" }, { date: "2026-12-13", part: "full_day" }],
+};
+
+Deno.test("card snapshot (posting-rules §D1)", () => {
+  assertEquals(renderCard(CARD), [
+    "<b>🦷 DENTIST LOCUM</b> · <code>V0123</code>",
+    "<b>🟢 OPEN</b>",
+    "",
+    "🏥 Klinik Pergigian Senyum ✅",
+    "📍 Puchong, Petaling, Selangor",
+    "📅 Sat 12 Dec 2026 · 9:00 AM–6:00 PM",
+    "      Sun 13 Dec 2026 · Full day",
+    "💰 RM40/hr or 40% (whichever is higher)",
+    "👤 Contact: Dr Lim",
+    "",
+    "#locum #dentist #selangor #petaling #dec2026 #v0123",
+  ].join("\n"));
+  assert(renderCard({ ...CARD, status: "filled" }).includes("🔴 FILLED"));
+  assert(renderCard({ ...CARD, clinic_name: "A <b>&" }).includes("A &lt;b&gt;&amp;"));
+});
+
+Deno.test("card routing + keyboard", () => {
+  assertEquals(topicKey(CARD), "dentist");
+  assertEquals(topicKey({ kind: "locum_vacancy", role_needed: "dsa" }), "dsa");
+  assertEquals(topicKey({ kind: "permanent", role_needed: "dsa" }), "hiring");
+  assertEquals(topicKey({ kind: "available", role_needed: "dentist" }), "dentist");
+  const k = cardKeyboard(CARD, "JomLocumBot", "https://app.x");
+  assertEquals(k.inline_keyboard[0][0].url, "https://t.me/JomLocumBot?start=apply_V0123");
+  assertEquals(cardKeyboard({ ...CARD, status: "filled" }, "b", "https://app.x").inline_keyboard[0].length, 1);
+  assertEquals(fmtRate({ rate_amount_sen: 120050, rate_unit: "month" }), "RM1,200.50/month");
+});
+
+Deno.test("event card", () => {
+  const t = renderEvent({ ref: "E0001", title: "Endo Masterclass", organiser_name: "MDA", starts_at: "2027-01-10T01:00:00Z",
+    is_online: false, venue: "KLCC", state: "Kuala Lumpur", fee_sen: 0, cpd_points: "5.00" });
+  assert(t.includes("Sun 10 Jan 2027 · 9:00 AM") && t.includes("Free") && t.includes("5 CPD points"), t);
+});
+
+Deno.test("auth: initData valid / tampered / stale; session; login widget", async () => {
+  const tok = "123:ABC";
+  const good = await buildInitData({ id: 42, first_name: "A" }, tok);
+  assertEquals((await verifyInitData(good, tok))?.id, 42);
+  assertEquals(await verifyInitData(good.replace("42", "43"), tok), null);
+  assertEquals(await verifyInitData(good, "999:other"), null);
+  const stale = await buildInitData({ id: 42 }, tok, Math.floor(Date.now() / 1000) - 25 * 3600);
+  assertEquals(await verifyInitData(stale, tok), null);
+  const s = await signSession(42, "sec");
+  assertEquals(await verifySession(s, "sec"), 42);
+  assertEquals(await verifySession(s, "bad"), null);
+  assertEquals(await verifySession(await signSession(42, "sec", -1), "sec"), null);
+  // widget: compute expected hash the same way Telegram documents it
+  const data: Record<string, string | number> = { id: 7, first_name: "B", auth_date: Math.floor(Date.now() / 1000) };
+  const dcs = Object.keys(data).sort().map((k) => `${k}=${data[k]}`).join("\n");
+  const key = await crypto.subtle.importKey("raw", await crypto.subtle.digest("SHA-256", new TextEncoder().encode(tok)), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const h = [...new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(dcs)))].map((b) => b.toString(16).padStart(2, "0")).join("");
+  assertEquals((await verifyLoginWidget({ ...data, hash: h }, tok))?.id, 7);
+  assertEquals(await verifyLoginWidget({ ...data, id: 8, hash: h }, tok), null);
+});
+
+Deno.test("join screening + captcha", () => {
+  assertEquals(screenJoin({ user: { id: 1, is_bot: true } }).verdict, "decline");
+  assertEquals(screenJoin({ user: { id: 1, first_name: "Crypto Signals VIP" } }).verdict, "decline");
+  assertEquals(screenJoin({ user: { id: 1, first_name: "Aisyah" }, bio: "join t.me/freemoney" }).verdict, "decline");
+  assertEquals(screenJoin({ user: { id: 1, first_name: "Dr Tan", username: "drtan" } }).verdict, "challenge");
+  for (let i = 0; i < 50; i++) {
+    const c = captcha(i * 7919);
+    assertEquals(c.options.length, 4);
+    assertEquals(c.options[c.answerIndex], "🦷");
+    assertEquals(new Set(c.options).size, 4);
+  }
+});

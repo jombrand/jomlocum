@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# Full local test run: SQL rule tests + Deno unit tests + e2e (real Postgres, fake Telegram).
+set -euo pipefail
+cd "$(dirname "$0")/.."
+PGU=${PGUSER:-postgres}
+run_psql() { if [ -n "${PGHOST:-}" ] || [ "$(id -un)" = "$PGU" ]; then psql "$@"; else su "$PGU" -c "psql $(printf '%q ' "$@")"; fi; }
+DB=jl_e2e
+run_psql -q -d postgres -c "drop database if exists $DB" -c "create database $DB" >/dev/null
+run_psql -q -v ON_ERROR_STOP=1 -d $DB -f "$PWD/supabase/migrations/0001_init.sql" >/dev/null
+run_psql -q -v ON_ERROR_STOP=1 -d $DB -f "$PWD/supabase/seed/seed.sql" >/dev/null
+run_psql -q -d postgres -c "alter user $PGU password '${PGPASSWORD:-postgres}'" >/dev/null
+TEST_DB=jl_test PSQL=run_psql bash -c "$(declare -f run_psql); PGU=$PGU; $(sed -n '/^DB=/,$p' scripts/test_sql.sh)"
+cd supabase/functions
+TEST_DB_URL="postgres://$PGU:${PGPASSWORD:-postgres}@localhost:5432/$DB" deno test -A tests/

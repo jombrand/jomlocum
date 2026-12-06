@@ -1,0 +1,218 @@
+// End-to-end: real Postgres (TEST_DB_URL) + fake Telegram (records every Bot API call).
+// Run: TEST_DB_URL=postgres://… deno test -A tests/e2e.test.ts   (scripts/test_all.sh sets it up)
+import { assert, assertEquals } from "jsr:@std/assert@1";
+import postgres from "npm:postgres@3.4.5";
+import { Tg } from "../_shared/tg.ts";
+import type { Ctx } from "../_shared/service.ts";
+import type { Env } from "../_shared/env.ts";
+import { handleUpdate } from "../bot/handler.ts";
+import { handleApi } from "../api/handler.ts";
+import { runTick } from "../cron/handler.ts";
+import { buildInitData } from "../_shared/auth.ts";
+
+const DB = Deno.env.get("TEST_DB_URL");
+const GROUP = -1001234567890;
+const ADMIN = 999;
+const env: Env = {
+  TG_BOT_TOKEN: "1:TEST", TG_BOT_USERNAME: "JomLocumBot", TG_WEBHOOK_SECRET: "s", TG_GROUP_ID: GROUP, TG_GROUP_USERNAME: "malaysiadental",
+  TG_ADMIN_IDS: [ADMIN], SESSION_SECRET: "sess", CRON_SECRET: "c", INTAKE_DRY_RUN: false, WEB_URL: "https://app.test",
+  PRIVACY_URL: "https://app.test/#/privacy", DB_URL: DB ?? "",
+};
+
+type Call = { method: string; body: Record<string, any> };
+function fakeTg() {
+  const calls: Call[] = [];
+  let mid = 1000;
+  const f = (async (url: string, init: RequestInit) => {
+    const method = String(url).split("/").pop()!;
+    const body = JSON.parse(String(init.body));
+    calls.push({ method, body });
+    const result = method === "sendMessage" ? { message_id: ++mid } : true;
+    return new Response(JSON.stringify({ ok: true, result }));
+  }) as typeof fetch;
+  return { tg: new Tg(env.TG_BOT_TOKEN, f, 0), calls };
+}
+
+let upd = 1;
+const user = (id: number, first_name: string) => ({ id, is_bot: false, first_name, username: `u${id}` });
+const dm = (u: ReturnType<typeof user>, text: string, extra: Record<string, unknown> = {}) =>
+  ({ update_id: upd++, message: { message_id: upd, from: u, chat: { id: u.id, type: "private" }, date: 0, text, ...extra } });
+const cb = (u: ReturnType<typeof user>, data: string, mid = 1) =>
+  ({ update_id: upd++, callback_query: { id: String(upd), from: u, data, message: { message_id: mid, chat: { id: u.id, type: "private" }, text: "x" } } });
+const groupMsg = (u: ReturnType<typeof user>, thread: number, text: string) =>
+  ({ update_id: upd++, message: { message_id: 500 + upd, from: u, chat: { id: GROUP, type: "supergroup" }, message_thread_id: thread, is_topic_message: true, date: 0, text } });
+
+const lastTo = (calls: Call[], chat: number) => [...calls].reverse().find((c) => c.method === "sendMessage" && c.body.chat_id === chat);
+const btns = (c?: Call): { text: string; callback_data?: string; url?: string }[] => (c?.body.reply_markup?.inline_keyboard ?? []).flat();
+
+Deno.test({ name: "e2e: onboarding → intake → card → alert → apply → accept → filled → review → web api", ignore: !DB, sanitizeResources: false, sanitizeOps: false }, async () => {
+  const sql = postgres(DB!, { prepare: false, max: 2, types: { bigint: postgres.BigInt }, transform: { undefined: null }, onnotice: () => {} });
+  const { tg, calls } = fakeTg();
+  const ctx: Ctx = { sql: sql as any, tg, env, now: () => new Date("2026-12-06T04:00:00Z") };
+  await sql`insert into tg_topics values ('intake', ${GROUP}, 10, '✍️ Post Your Listing'), ('dentist', ${GROUP}, 11, '🦷 Dentist Locum'),
+            ('dsa', ${GROUP}, 12, '🧑‍⚕️ DSA Locum'), ('hiring', ${GROUP}, 13, '💼 Hiring Ads'), ('events', ${GROUP}, 14, '📅 Dental Events')`;
+  const [sel] = await sql`select id from regions where slug = 'selangor' and level = 1`;
+
+  // 1. Dentist onboards via bot: /start → consent ×3 → segment → state → alert auto-created → shares phone
+  const dr = user(2001, "Aisyah");
+  await handleUpdate(ctx, dm(dr, "/start"));
+  assert(btns(lastTo(calls, dr.id)).some((b) => b.callback_data === "c:platform_use:y"));
+  await handleUpdate(ctx, cb(dr, "c:platform_use:y"));
+  await handleUpdate(ctx, cb(dr, "c:marketing:n"));
+  await handleUpdate(ctx, cb(dr, "c:third_party_sharing:n"));
+  await handleUpdate(ctx, cb(dr, "seg:gdp"));
+  await handleUpdate(ctx, cb(dr, `hs:${sel.id}`));
+  const [ss] = await sql`select count(*)::int n from saved_searches s join profiles p on p.id = s.profile_id where p.tg_user_id = ${dr.id}`;
+  assertEquals(ss.n, 1, "auto alert for home state");
+  await handleUpdate(ctx, dm(dr, "", { contact: { user_id: dr.id, phone_number: "+60123456789" } }));
+  const [cons] = await sql`select count(*)::int n from consent_log c join profiles p on p.id = c.profile_id where p.tg_user_id = ${dr.id}`;
+  assertEquals(cons.n, 3);
+
+  // 2. Clinic member (never started bot) posts in ✍️ intake topic → raw deleted → card in 🦷 topic → poster pinged with deep link
+  const clinic = user(3001, "Klinik Senyum");
+  calls.length = 0;
+  await handleUpdate(ctx, groupMsg(clinic, 10, `URGENT LOCUM DENTIST NEEDED
+📍 Klinik Pergigian Senyum, Puchong
+📅 12 & 13 Dec, 9am-6pm
+💰 RM40/hr or 40% whichever higher
+Contact: Dr Lim 012-345 6789`));
+  assert(calls.some((c) => c.method === "deleteMessage"), "raw post deleted");
+  const card = calls.find((c) => c.method === "sendMessage" && c.body.message_thread_id === 11);
+  assert(card, "card posted to dentist topic");
+  assert(card!.body.text.includes("🟢 OPEN") && card!.body.text.includes("Klinik Pergigian Senyum"), card!.body.text);
+  assert(!card!.body.text.includes("345 6789"), "phone stripped from card (Phase B)");
+  const ref = /V\d{4}/.exec(card!.body.text)![0];
+  const ping = calls.find((c) => c.method === "sendMessage" && c.body.message_thread_id === 10);
+  assert(btns(ping).some((b) => b.url?.includes(`start=mg_${ref}`)), "poster deep link");
+  const [conduct] = await sql`select basis from consent_log c join profiles p on p.id = c.profile_id where p.tg_user_id = ${clinic.id}`;
+  assertEquals(conduct.basis, "conduct");
+
+  // 3. Alert DM delivered to matching dentist
+  const alert = lastTo(calls, dr.id);
+  assert(alert?.body.text.includes("New job matching your alert"), "alert sent");
+
+  // 4. Dentist applies (needs APC first) → poster not started bot yet → application stored
+  calls.length = 0;
+  await handleUpdate(ctx, cb(dr, `ap:${ref}`));
+  assert(lastTo(calls, dr.id)!.body.text.includes("APC expiry"));
+  await handleUpdate(ctx, dm(dr, "31/12/2027"));
+  assert(lastTo(calls, dr.id)!.body.text.includes("Sent to the poster"), lastTo(calls, dr.id)!.body.text);
+
+  // 5. Clinic taps deep link → onboards → sees listing + applicant → accepts → contacts exchanged
+  calls.length = 0;
+  await handleUpdate(ctx, dm(clinic, `/start mg_${ref}`));
+  await handleUpdate(ctx, cb(clinic, "c:platform_use:y"));
+  await handleUpdate(ctx, cb(clinic, "c:marketing:y"));
+  await handleUpdate(ctx, cb(clinic, "c:third_party_sharing:n"));
+  await handleUpdate(ctx, cb(clinic, "seg:clinic_manager"));
+  await handleUpdate(ctx, cb(clinic, `hs:${sel.id}`));
+  const accBtn = calls.flatMap((c) => btns(c)).find((b) => b.callback_data?.startsWith("acc:"));
+  assert(accBtn, "applicant shown with Accept button after deep link");
+  calls.length = 0;
+  await handleUpdate(ctx, cb(clinic, accBtn!.callback_data!));
+  assert(lastTo(calls, dr.id)!.body.text.includes("you were accepted"));
+  assert(calls.some((c) => c.body.chat_id === clinic.id && String(c.body.text).includes("+60123456789")), "clinic gets locum phone");
+
+  // 6. Mark filled → card edited in place (not reposted)
+  calls.length = 0;
+  await handleUpdate(ctx, cb(clinic, `ls:filled:${ref}`));
+  const edit = calls.find((c) => c.method === "editMessageText" && c.body.chat_id === GROUP);
+  assert(edit?.body.text.includes("🔴 FILLED"), "card edited to FILLED");
+  assert(!calls.some((c) => c.method === "sendMessage" && c.body.chat_id === GROUP), "no repost");
+
+  // 7. Review prompt after job date; both rate
+  await sql`update listing_slots set slot_date = slot_date - 30 from listings l where l.id = listing_id and l.ref = ${ref}`;
+  calls.length = 0;
+  const tick = await runTick(ctx);
+  assertEquals(tick.review_prompts, 1);
+  const rv = btns(lastTo(calls, dr.id)).find((b) => b.callback_data?.endsWith(":5"))!;
+  await handleUpdate(ctx, cb(dr, rv.callback_data!));
+  const [rating] = await sql`select o.rating_count from profiles o where tg_user_id = ${clinic.id}`;
+  assertEquals(rating.rating_count, 1);
+
+  // 8. Spam in intake → rejected R2 + strike; 3 strikes → ban
+  const spammer = user(4001, "Ali");
+  for (let i = 0; i < 3; i++) await handleUpdate(ctx, groupMsg(spammer, 10, `Earn RM5000 passive income with crypto! ${i}`));
+  assert(calls.some((c) => c.method === "banChatMember" && c.body.user_id === spammer.id), "spammer banned");
+
+  // 9. Missing rate → draft + DM fix flow (poster started bot) → publish
+  calls.length = 0;
+  await handleUpdate(ctx, groupMsg(clinic, 10, "Need DSA locum at Smile Dental Studio Cheras 20 Dec full day. Rate negotiable"));
+  assert(lastTo(calls, clinic.id)!.body.text.includes("rate as a number"), "asked for rate");
+  await handleUpdate(ctx, dm(clinic, "RM100/day"));
+  const dsaCard = calls.find((c) => c.method === "sendMessage" && c.body.message_thread_id === 12);
+  assert(dsaCard?.body.text.includes("RM100/day"), "DSA card published after fix");
+
+  // 10. Off-topic member message in a job topic → deleted
+  calls.length = 0;
+  await handleUpdate(ctx, groupMsg(dr, 11, "anyone know a good lab?"));
+  assert(calls.some((c) => c.method === "deleteMessage"));
+
+  // 11. Join request: bot declined; human passes captcha → approved
+  calls.length = 0;
+  await handleUpdate(ctx, { update_id: upd++, chat_join_request: { chat: { id: GROUP }, from: { id: 5001, is_bot: true, first_name: "x" }, user_chat_id: 5001, date: 0 } });
+  assert(calls.some((c) => c.method === "declineChatJoinRequest"));
+  const human = user(5002, "Dr Tan");
+  await handleUpdate(ctx, { update_id: upd++, chat_join_request: { chat: { id: GROUP }, from: human, user_chat_id: human.id, date: 0 } });
+  const role = btns(lastTo(calls, human.id)).find((b) => b.callback_data?.endsWith(":dentist"))!;
+  await handleUpdate(ctx, cb(human, role.callback_data!));
+  const edited = [...calls].reverse().find((c) => c.method === "editMessageText" && c.body.chat_id === human.id)!;
+  const tooth = btns(edited).find((b) => b.text === "🦷")!;
+  await handleUpdate(ctx, cb(human, tooth.callback_data!));
+  assert(calls.some((c) => c.method === "approveChatJoinRequest" && c.body.user_id === human.id), "human approved");
+
+  // 12. Web API: auth via initData → public search (no PII) → post via form → apply → alerts
+  const call = async (method: string, path: string, body?: unknown, token?: string) => {
+    const r = await handleApi(ctx, new Request(`https://x.supabase.co/functions/v1/api${path}`, {
+      method, headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) },
+      body: body ? JSON.stringify(body) : undefined,
+    }));
+    return { status: r.status, body: await r.json() };
+  };
+  const pub = await call("GET", "/listings?role=dsa");
+  assertEquals(pub.status, 200);
+  assert(pub.body.length >= 1);
+  assert(!JSON.stringify(pub.body).includes("raw_text") && !JSON.stringify(pub.body).includes("+60"), "no PII in public search");
+  const auth = await call("POST", "/auth", { initData: await buildInitData({ id: clinic.id, first_name: "Klinik Senyum" }, env.TG_BOT_TOKEN) });
+  assertEquals(auth.status, 200);
+  const tok = auth.body.token;
+  assertEquals(auth.body.profile.role, "clinic");
+  const bad = await call("POST", "/auth", { initData: "user=%7B%22id%22%3A1%7D&auth_date=1&hash=00" });
+  assertEquals(bad.status, 401);
+  const [kl] = await sql`select id from regions where slug = 'kuala-lumpur' and level = 1`;
+  const posted = await call("POST", "/listings", { kind: "locum_vacancy", role_needed: "dentist", clinic_name: "Klinik Senyum Bangsar",
+    state_id: kl.id, rate_rm: "45", rate_unit: "hour", slots: [{ date: "2026-12-28", part: "full_day" }] }, tok);
+  assertEquals(posted.status, 200, JSON.stringify(posted.body));
+  assertEquals(posted.body.status, "open");
+  const noRate = await call("POST", "/listings", { kind: "locum_vacancy", role_needed: "dentist", clinic_name: "K", state_id: kl.id,
+    slots: [{ date: "2026-12-29", part: "full_day" }] }, tok);
+  assertEquals(noRate.status, 400);
+  const drAuth = (await call("POST", "/auth", { initData: await buildInitData({ id: dr.id, first_name: "Aisyah" }, env.TG_BOT_TOKEN) })).body.token;
+  const ap = await call("POST", `/listings/${posted.body.ref}/apply`, { message: "Available all day" }, drAuth);
+  assertEquals(ap.status, 200, JSON.stringify(ap.body));
+  const mine = await call("GET", "/me/listings", undefined, tok);
+  const target = mine.body.find((l: any) => l.ref === posted.body.ref);
+  assertEquals(target.applicants.length, 1);
+  assertEquals(target.applicants[0].phone, null, "phone hidden until accepted");
+  const acc = await call("PATCH", `/applications/${target.applicants[0].id}`, { status: "accepted" }, tok);
+  assertEquals(acc.status, 200);
+  const myApps = await call("GET", "/me/applications", undefined, drAuth);
+  assert(myApps.body.some((a: any) => a.contact?.name), "applicant sees contact after acceptance");
+  const al = await call("POST", "/alerts", { role_needed: "dentist", state_ids: [kl.id] }, drAuth);
+  assertEquals(al.status, 200);
+  const exp = await call("GET", "/me/export", undefined, drAuth);
+  assertEquals(exp.body.profile.display_name, "Aisyah");
+  const ev = await call("POST", "/events", { title: "Endo Masterclass", organiser_name: "MDA", starts_at: "2027-01-10T01:00:00Z", fee_rm: 0, state_id: kl.id }, drAuth);
+  assertEquals(ev.body.status, "pending_review");
+  const unauth = await call("GET", "/me");
+  assertEquals(unauth.status, 401);
+
+  // 13. Expiry via cron edits the card
+  await sql`update listings set expires_at = now() - interval '1 minute' where ref = ${posted.body.ref}`;
+  calls.length = 0;
+  const t2 = await runTick(ctx);
+  assert(t2.expired >= 1);
+  assert(calls.some((c) => c.method === "editMessageText" && String(c.body.text).includes("⚫ EXPIRED")), "expired card edited");
+
+  await sql.end();
+});
