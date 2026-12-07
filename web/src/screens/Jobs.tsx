@@ -5,9 +5,16 @@ import type { Session } from "../App";
 
 type F = { role: string; kinds: string[]; state: string; district: string; from: string; sort: string; q: string };
 const KEY = "jl_filters";
+const KINDS = ["locum_vacancy", "permanent", "available"];
 const initial = (me: Session["me"]): F => {
-  try { const saved = JSON.parse(localStorage.getItem(KEY) ?? ""); if (saved) return saved; } catch { /* first visit */ }
-  return { role: me?.role === "dsa" ? "dsa" : me?.role === "dentist" ? "dentist" : "", kinds: ["locum_vacancy"], state: me?.home_region_id ? String(me.home_region_id) : "", district: "", from: "", sort: "date", q: "" };
+  // deep link from a Telegram card: #/jobs?role=dsa&kind=permanent wins over saved filters
+  const q = new URLSearchParams(location.hash.split("?")[1] ?? "");
+  const fromLink = (base: F): F => ({ ...base,
+    ...(["dentist", "dsa"].includes(q.get("role") ?? "") ? { role: q.get("role")! } : {}),
+    ...(KINDS.includes(q.get("kind") ?? "") ? { kinds: [q.get("kind")!] } : {}) });
+  const linked = q.has("role") || q.has("kind");   // from a Telegram card: clean slate (no saved state/date filters)
+  try { const saved = JSON.parse(localStorage.getItem(KEY) ?? ""); if (saved && !linked) return saved; } catch { /* first visit */ }
+  return fromLink({ role: me?.role === "dsa" ? "dsa" : me?.role === "dentist" ? "dentist" : "", kinds: ["locum_vacancy", "permanent"], state: me?.home_region_id && !linked ? String(me.home_region_id) : "", district: "", from: "", sort: "date", q: "" });
 };
 
 export default function Jobs({ s }: { s: Session }) {
@@ -87,7 +94,7 @@ export default function Jobs({ s }: { s: Session }) {
         </Empty>
       ) : (
         <>
-          <p className="muted small count">{rows.length}{more ? "+" : ""} jobs</p>
+          <p className="muted small count">{rows.length}{more ? "+" : ""} {rows.length === 1 && !more ? "job" : "jobs"}</p>
           <div className="list">{rows.map((l) => <JobCard key={l.ref} l={l} onOpen={() => (location.hash = `/job/${l.ref}`)} />)}</div>
           {more && <button className="btn ghost wide" onClick={loadMore}>Load more</button>}
         </>

@@ -11,14 +11,24 @@ export default function Job({ ref_, s }: { ref_: string; s: Session }) {
   const [done, setDone] = useState("");
   const [busy, setBusy] = useState(false);
   const [apply, setApply] = useState(false);
+  const [apc, setApc] = useState("");
 
   useEffect(() => { api<Listing>(`/listings/${ref_}`).then(setL).catch((e) => setErr(e.message)); }, [ref_]);
   if (err) return <Notice kind="error">{err}</Notice>;
   if (!l) return <div className="spinner" aria-label="Loading" />;
 
+  // dentist jobs need an APC covering the dates (DB rule) → ask inline instead of failing after the form
+  const lastDate = l.slots?.length ? l.slots.map((x) => x.date).sort().slice(-1)[0] : "";
+  const needApc = s.me?.role === "dentist" && l.role_needed === "dentist" && l.kind !== "available" && (!s.me.apc_expiry || (lastDate && s.me.apc_expiry < lastDate));
   const submit = async () => {
     setBusy(true); setErr("");
-    try { await api(`/listings/${l.ref}/apply`, { method: "POST", body: { message: msg } }); setDone("Sent! The poster gets your profile. If they accept, their contact appears in 📋 My jobs and in Telegram."); }
+    try {
+      if (needApc) {
+        if (!apc) throw new Error("Please enter your APC expiry date.");
+        await api("/me", { method: "PATCH", body: { apc_expiry: apc } });
+        await s.refresh();
+      }
+      await api(`/listings/${l.ref}/apply`, { method: "POST", body: { message: msg } }); setDone("Sent! The poster gets your profile. If they accept, their contact appears in 📋 My jobs and in Telegram."); }
     catch (e) { setErr((e as Error).message); }
     setBusy(false);
   };
@@ -52,6 +62,8 @@ export default function Job({ ref_, s }: { ref_: string; s: Session }) {
           <a className="btn ghost" href={`https://t.me/${BOT}?start=apply_${l.ref}`}>Apply in Telegram</a></div>)
         : apply ? (
           <div className="apply">
+            {needApc && <label className="field">APC valid until <small className="muted">(required for dentist jobs; must cover the job dates)</small>
+              <input type="date" required value={apc} min={lastDate || undefined} onChange={(e) => setApc(e.target.value)} /></label>}
             <textarea rows={3} maxLength={500} placeholder="Optional message, e.g. your availability" value={msg} onChange={(e) => setMsg(e.target.value)} />
             <button className="btn" disabled={busy} onClick={submit}>{busy ? "Sending…" : "Send application"}</button>
           </div>

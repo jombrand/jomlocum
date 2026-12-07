@@ -40,7 +40,7 @@ export default function Details({ s, first }: { s: Session; first?: boolean }) {
       await api("/me/details", { method: "POST", body: { ...f, mdc_no: needMdc ? f.mdc_no : "", roles: picked.map((r) => ({ role: r, years: years[r] })) } });
       await s.refresh();
       setMsg({ k: "ok", t: needMdc ? "Saved. Our admin checks your MDC number against the register (usually within 2 working days)." : "Saved." });
-      if (first) location.hash = "/jobs";
+      // first run: stay on the screen the member was opening (it re-renders now that details are complete)
     } catch (e) { setMsg({ k: "error", t: (e as Error).message }); }
     setBusy(false);
   };

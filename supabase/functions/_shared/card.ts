@@ -121,13 +121,15 @@ export function renderCard(l: CardListing): string {
 }
 
 /** Inline keyboard under the card. Apply goes through the bot relay (Phase B: no phone numbers on cards). */
-export function cardKeyboard(l: Pick<CardListing, "ref" | "status" | "kind">, botUsername: string, webUrl: string) {
-  if (l.status !== "open") return { inline_keyboard: [[{ text: "🔎 See open jobs", url: `${webUrl}/#/jobs` }]] };
+export function cardKeyboard(l: Pick<CardListing, "ref" | "status" | "kind"> & { role_needed?: string }, botUsername: string, webUrl: string) {
+  // web list opens pre-filtered to the same role + type as the card (Telegram → web continuity)
+  const more = `${webUrl}/#/jobs?${l.role_needed ? `role=${l.role_needed}&` : ""}kind=${l.kind}`;
+  if (l.status !== "open") return { inline_keyboard: [[{ text: "🔎 See open jobs", url: more }]] };
   const label = l.kind === "available" ? "📩 Contact this locum" : "✋ Apply";
   return {
     inline_keyboard: [[
       { text: label, url: `https://t.me/${botUsername}?start=apply_${l.ref}` },
-      { text: "🔎 More jobs", url: `${webUrl}/#/jobs` },
+      { text: "🔎 More jobs", url: more },
     ]],
   };
 }

@@ -165,6 +165,7 @@ Deno.test("card routing + keyboard", () => {
   assertEquals(topicKey({ kind: "available", role_needed: "dentist" }), "locums");
   const k = cardKeyboard(CARD, "JomLocumBot", "https://app.x");
   assertEquals(k.inline_keyboard[0][0].url, "https://t.me/JomLocumBot?start=apply_V0123");
+  assertEquals(k.inline_keyboard[0][1].url, "https://app.x/#/jobs?role=dentist&kind=locum_vacancy", "More jobs pre-filtered");
   assertEquals(cardKeyboard({ ...CARD, status: "filled" }, "b", "https://app.x").inline_keyboard[0].length, 1);
   assertEquals(fmtRate({ rate_amount_sen: 120050, rate_unit: "month" }), "RM1,200.50/month");
 });

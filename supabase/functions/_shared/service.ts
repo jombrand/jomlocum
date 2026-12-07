@@ -193,7 +193,7 @@ export async function applyToListing(ctx: Ctx, ref: string, applicant: Profile, 
     const r = await ctx.tg.send(Number(poster.tg_user_id),
       `📥 <b>New ${l.kind === "available" ? "clinic interest" : "applicant"} for ${ref}</b>\n\n${summary}${message ? `\n💬 ${esc(message)}` : ""}\n\nAccept to share contact details with each other.`,
       { reply_markup: kb([[{ text: "✅ Accept", data: `acc:${a.id}` }, { text: "❌ Decline", data: `dec:${a.id}` }],
-        [...(applicant.cv_file_id ? [{ text: "📄 View CV", data: `cv:${a.id}` }] : []), { text: "📋 All applicants", url: `${ctx.env.WEB_URL}/#/my` }]]) });
+        [...(applicant.cv_file_id ? [{ text: "📄 View CV", data: `cv:${a.id}` }] : []), { text: "📋 All applicants", web_app: `${ctx.env.WEB_URL}/#/my` }]]) });
     delivered = !!r.ok;
     if (r.error_code === 403) await ctx.sql`update profiles set tg_started_bot = false where id = ${l.poster_id}`;
   }
