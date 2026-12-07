@@ -5,7 +5,7 @@
 //   group  + topics create/rename/open/close, General closed+hidden, member permissions, pinned rules  (VISIBLE to members)
 import type { Sql } from "./db.ts";
 import type { Tg } from "./tg.ts";
-import { PINNED_RULES, TEMPLATES } from "./copy.ts";
+import { directory, movedNotice, PINNED_RULES, TEMPLATES } from "./copy.ts";
 
 // D-29 (owner, 7 Dec 2026). open = members may post; aliases = legacy names to adopt instead of creating a duplicate.
 export const TOPICS = [
@@ -102,15 +102,18 @@ export async function runSetup(tg: Tg, sql: Sql, o: SetupOpts) {
     await tg.call(t.closed ? "closeForumTopic" : "reopenForumTopic", { chat_id: gid, message_thread_id: id });
   }
   const ours = new Set((await sql`select thread_id from tg_topics`).map((t) => Number(t.thread_id)));
+  const legacy: number[] = [];
   for (const x of seen) {
     if (ours.has(Number(x.thread_id)) || !CLOSE_LEGACY.some((r) => r.test(String(x.name)))) continue;
     await tg.call("closeForumTopic", { chat_id: gid, message_thread_id: Number(x.thread_id) });
+    legacy.push(Number(x.thread_id));
     log.push(`✔ closed legacy "${x.name}" (merged into 📅 Dental Events)`);
   }
-  for (const id of o.closeTopics ?? []) { await tg.call("closeForumTopic", { chat_id: gid, message_thread_id: id }); log.push(`✔ closed topic ${id}`); }
+  for (const id of o.closeTopics ?? []) { await tg.call("closeForumTopic", { chat_id: gid, message_thread_id: id }); legacy.push(id); log.push(`✔ closed topic ${id}`); }
+  // D-31: General stays closed to members but VISIBLE, pinned with a directory (Telegram cannot hide other topics)
   await tg.call("closeGeneralForumTopic", { chat_id: gid });
-  await tg.call("hideGeneralForumTopic", { chat_id: gid });
-  log.push("✔ General topic closed + hidden");
+  await tg.call("unhideGeneralForumTopic", { chat_id: gid });
+  log.push("✔ General topic closed + visible (directory)");
   await tg.call("setChatPermissions", { chat_id: gid, use_independent_chat_permissions: true, permissions: {
     can_send_messages: true, can_send_audios: false, can_send_documents: false, can_send_photos: true, can_send_videos: false,
     can_send_video_notes: false, can_send_voice_notes: false, can_send_polls: false, can_send_other_messages: false,
@@ -118,14 +121,17 @@ export async function runSetup(tg: Tg, sql: Sql, o: SetupOpts) {
   log.push("✔ member permissions: text + photos only");
   const tid = async (k: string) => Number((await sql`select thread_id from tg_topics where key = ${k}`)[0].thread_id);
   // pins are idempotent: edit our earlier pinned message (app_kv pin:<key>) instead of pinning a new one
-  const pin = async (k: string, text: string) => {
+  // thread: topic id, "general" for General, or undefined = look up our topic by key
+  const pin = async (k: string, text: string, thread?: number | "general") => {
+    const where = thread ?? await tid(k);
     const [prev] = await sql`select value from app_kv where key = ${"pin:" + k}`;
-    if (!prev) await tg.call("unpinAllForumTopicMessages", { chat_id: gid, message_thread_id: await tid(k) });   // our topics: clear pins from older setup runs
+    if (!prev && where === "general") await tg.call("unpinAllGeneralForumTopicMessages", { chat_id: gid });
+    else if (!prev && thread === undefined) await tg.call("unpinAllForumTopicMessages", { chat_id: gid, message_thread_id: where });   // our topics: clear pins from older setup runs
     if (prev) {
       const e = await tg.edit(gid, Number(prev.value.message_id), text);
       if (e.ok || /not modified/i.test(e.description ?? "")) return;
     }
-    const m = await tg.send(gid, text, { message_thread_id: await tid(k) });
+    const m = await tg.send(gid, text, where === "general" ? {} : { message_thread_id: where });
     if (!m.ok) { log.push(`✖ pin ${k}: ${m.description}`); return; }
     await tg.call("pinChatMessage", { chat_id: gid, message_id: m.result!.message_id, disable_notification: true });
     await sql`insert into app_kv values (${"pin:" + k}, ${sql.json({ message_id: m.result!.message_id })}) on conflict (key) do update set value = excluded.value`;
@@ -135,6 +141,11 @@ export async function runSetup(tg: Tg, sql: Sql, o: SetupOpts) {
   const have = new Set((await sql`select key from tg_topics`).map((t) => t.key as string));
   for (const [k, t] of Object.entries(TEMPLATES)) if (have.has(k)) await pin(k, `${t.title}\n\n<pre>${esc(t.body)}</pre>`);
   log.push("✔ rules + how-to pinned");
+  const topicIds = Object.fromEntries((await sql`select key, thread_id from tg_topics`).map((t) => [t.key, Number(t.thread_id)]));
+  const link = (k: string) => `https://t.me/${o.groupUsername}/${topicIds[k]}`;
+  await pin("general", directory(link, (out.bot as { username?: string } | undefined)?.username ?? "JomLocumBot"), "general");
+  for (const id of legacy) await pin(`legacy:${id}`, movedNotice(link("events"), "📅 Dental Events"), id);
+  log.push(`✔ General directory pinned${legacy.length ? ` · moved notice in ${legacy.length} closed topic(s)` : ""}`);
   out.ok = true;
   return out;
 }

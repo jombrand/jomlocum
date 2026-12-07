@@ -77,7 +77,7 @@ hashtags in the group → bot 🔎 Find Jobs (role → state → list + Apply) �
 | R2 | spam, ads, links, investment | rules/model (+strike) |
 | R3 | missing details (normally handled by fix buttons) | system |
 | R4 | patient data / IC numbers (PDPA) | rules (+strike) |
-| R5 | race/religion/marital requirement (language + gender preference OK, D-30) | rules/model |
+| R5 | race/religion requirement (language, gender, marital preference OK → card note, D-30/D-31) | rules/model |
 | R6 | student/GAP offered as practising dentist (Act 804) | model/DB |
 | R7 | misleading / scam risk | model/admin |
 | R8 | duplicate of an open listing | **system only** |

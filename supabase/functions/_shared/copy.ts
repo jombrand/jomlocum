@@ -6,7 +6,7 @@ export const R_REPLY: Record<string, string> = {
   R2: "Advertising, promotions and links are not allowed here. For supplier or event promotion, contact the admin.",
   R3: "Your post is missing some details. Please add the role, date, location and rate.",
   R4: "Please do not share patient details or identity card numbers. Your post was removed to protect privacy.",
-  R5: "Job requirements cannot be based on race, religion or marital status. Language and gender preferences are fine.",
+  R5: "Job requirements cannot be based on race or religion. Language, gender and marital preferences are fine and are shown on the card.",
   R6: "Dental students and GAP/NDOP graduates cannot be offered as practising dentists.",
   R7: "Your post looks unclear or risky. An admin will contact you if needed.",
   R8: "This looks like a repeat of a listing that is still open. Please edit your existing listing instead.",
@@ -77,7 +77,7 @@ Courses, CPD and events → 📅 Dental Events (submit with /event in the bot).
 1. Dental only. No GP, pharmacy or aesthetics posts.
 2. No spam, links or promotions outside 🛍 Suppliers. No investment or crypto posts.
 3. No patient details or IC numbers.
-4. No requirements based on race, religion or marital status. Language and gender preferences are fine.
+4. No requirements based on race or religion. Language, gender and marital preferences are fine.
 5. Rate or salary must include a number. The amount is your choice.
 6. Be respectful. Repeated breaks = removal.
 
@@ -121,3 +121,31 @@ Price or discount:
 Valid until: 
 How to order: (link, WhatsApp or contact)` },
 } as const;
+
+/** Pinned in General (D-31): the group's signpost. Telegram cannot hide closed topics, so General points members to the right one. */
+export function directory(link: (key: string) => string, bot: string): string {
+  const a = (k: string, label: string) => `<a href="${link(k)}">${label}</a>`;
+  return `<b>🧭 Where to go</b>
+
+<b>Looking for work</b>
+${a("dentist", "🦷 Find Dentist Locum Jobs")}
+${a("dsa", "🧑‍⚕️ Find DSA Locum Jobs")}
+${a("hiring", "📋 View Hiring Listings")}: permanent and part-time jobs
+${a("feed", "📰 Locum & Vacancies")}: every listing in one place
+${a("locums", "🙋 Available to Work")}: post your availability
+
+<b>Hiring</b>
+${a("intake", "✍️ Post Locum Job Listings")}: locum shifts
+${a("hiring_post", "💼 Post Hiring Ads")}: permanent and part-time staff
+
+<b>Suppliers & events</b>
+${a("promos", "🛍 Suppliers New Catalog & Promos")}: admin approval
+${a("events", "📅 Dental Events")}
+
+${a("rules", "📌 Rules & How to Post")}
+🔔 Job alerts by DM: <a href="https://t.me/${bot}?start=onb">start @${bot}</a>`;
+}
+
+export function movedNotice(to: string, label: string): string {
+  return `🔒 <b>This topic is closed.</b>\n\nPlease use <a href="${to}">${label}</a>.`;
+}

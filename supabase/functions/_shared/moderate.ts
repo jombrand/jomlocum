@@ -21,7 +21,7 @@ const MYKAD = /(?<![\d+\/])\b(?!601\d{9}\b)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\
 const SPAM = /\b(crypto|bitcoin|btc|usdt|forex|binary option|investment|invest now|passive income|earn rm|side income|mlm|loan|pinjaman|casino|betting|judi|togel|4d|slot game|airdrop|giveaway|followers|sugar ?(daddy|baby)|onlyfans|escort|vpn|netflix|seo services?|click here|join my channel)\b/i;
 const NON_DENTAL = /\b(gp|general practitioner|medical officer|resident doctor|medical doctor|doktor perubatan|pharmacist|pharmacy|aesthetic doctor|physiotherap|nurse(?! dental)|veterinar|beautician)\b/i;
 const DENTAL = /\b(dental|dentist|dsa|locum|klinik pergigian|pergigian|gigi|clinic|klinik|scaling|ortho|endo|crown|denture|chairside|surgery assistant)\b/i;
-const DISCRIM = /\b((malay|chinese|indian|bumiputera?|muslim|non[- ]?muslim|christian)\s+(only|preferred|candidates? only))\b|\b(single|unmarried|not married)\b/i;
+const DISCRIM = /\b((malay|chinese|indian|bumiputera?|muslim|non[- ]?muslim|christian)\s+(only|preferred|candidates? only))\b/i;   // D-31: gender + marital preferences are kept as card notes, not R5
 const ABUSE = /\b(bodoh|babi|sial|fuck|shit|bastard|stupid)\b/i;
 const PATIENT = /\b(patient\s+(name|ic|details)|nama pesakit|x-?ray of|case photo)\b/i;
 

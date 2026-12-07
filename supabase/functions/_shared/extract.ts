@@ -228,6 +228,20 @@ export function extractContact(text: string): string | undefined {
   return name.replace(/\b(dr|cik|puan|pn|en|encik|mr|ms|mrs|mdm)\.?\s*/i, (x) => x.trim().replace(/\.$/, "").replace(/^\w/, (c) => c.toUpperCase()) + " ").slice(0, 40);
 }
 
+const NOTE_KEY: Record<string, RegExp> = { Valid: /apc/i, Female: /female|lad(y|ies)|women/i, Male: /\bmale\b|\bmen\b/i, Preferably: /single|married/i };
+/** Card notes the poster asked for (D-30/31): APC, gender and marital preferences are shown, never rejected. */
+function preferenceNotes(t: string): string[] {
+  const n: string[] = [];
+  if (/\bvalid\s+apc\b|\bapc\s+(?:required|needed|valid)\b/i.test(t)) n.push("Valid APC required");
+  const g = /\b(female|male|lady|ladies|women|men)\s*(only|preferred)\b|\bprefer(?:ably|red)?\s+(female|male|lady|ladies)\b/i.exec(t);
+  if (g) {
+    const who = /fe|lad|wom/i.test(g[1] ?? g[3]) ? "Female" : "Male";
+    n.push(`${who} ${/only/i.test(g[2] ?? "") ? "only" : "preferred"}`);
+  }
+  if (/\bprefer(?:ably|red|able)?\s+single\b|\bsingle\s+(?:preferred|only)\b|\b(?:unmarried|not married)\b/i.test(t)) n.push("Preferably single");
+  return n;
+}
+
 export function extract(raw: string, ref = new Date()): Extracted {
   const text = raw.replace(/[*_~`]+/g, " ");   // WhatsApp formatting: *_LOCUM DENTIST_*
   // APC / licence expiry lines are not work dates (template "APC valid until: …")
@@ -238,7 +252,7 @@ export function extract(raw: string, ref = new Date()): Extracted {
   const place = findPlace(text);
   const kind = extractKind(text);
   const spec = SPECIALTIES.find((s) => text.toLowerCase().includes(s));
-  const req = /(?:requirements?|must|prefer(?:ably|red)?)\s*[:\-]?\s*([^\n]{3,200})/i.exec(text)?.[1];
+  const req = /(?:requirements?|must|prefer(?:ably|red|able)?\b)\s*[:\-]?\s*([^\n]{3,200})/i.exec(text)?.[1];
   return {
     kind,
     role_needed: extractRole(text),
@@ -248,7 +262,7 @@ export function extract(raw: string, ref = new Date()): Extracted {
     ...place,
     ...extractRate(text),
     slots: dates.slice(0, 31).map((date) => ({ date, ...time })),
-    requirements: [req?.trim(), /\bvalid\s+apc\b|\bapc\s+(?:required|needed|valid)\b/i.test(text) && !/apc/i.test(req ?? "") ? "Valid APC required" : undefined]
+    requirements: [req?.trim(), ...preferenceNotes(text).filter((n) => !NOTE_KEY[n.split(" ")[0]]?.test(req ?? ""))]
       .filter(Boolean).join(" · ") || undefined,
   };
 }

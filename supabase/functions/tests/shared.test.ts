@@ -301,3 +301,11 @@ Deno.test("owner revisions D-30: gender preference OK, clinic sale → admin rev
   assertEquals(extract("PEMBANTU PERAWAT PERGIGIAN TETAP DIPERLUKAN", ref).role_needed, "dsa");
   assertEquals(extract("URGENT Dental locum with valid APC needed for 27/11/26 at Klinik Pergigian Prima Senawang", ref).requirements, "Valid APC required");
 });
+
+Deno.test("D-31: marital + gender preferences are card notes, not R5", async () => {
+  const t = "We Are Hiring Dental Surgery Assistant (Female only)\nKlinik Pergigian Suriani, Ampang\nGaji RM2,200\n✅ Team player\n✅ Preferable single";
+  const m = await moderateListing(t, { now: new Date("2026-11-20T00:00:00Z") });
+  assert(m.decision !== "reject", JSON.stringify(m.flags));
+  assert(/single/i.test(m.extracted.requirements ?? "") && /Female only/.test(m.extracted.requirements ?? ""), m.extracted.requirements);
+  assertEquals((await moderateListing("Locum dentist KL 12 Dec RM40/hr, Muslim only")).code, "R5");
+});
