@@ -77,10 +77,11 @@ function ruleDecision(pre: Prefilter, x: Extracted): { decision: Decision; code?
   return { decision: "approve", confidence: 0.9, flags: [] };
 }
 
-export async function moderateListing(text: string, opts: { now?: Date; classifier?: Classifier; model?: string } = {}): Promise<ModerationResult> {
+export async function moderateListing(text: string, opts: { now?: Date; classifier?: Classifier; model?: string; kindHint?: Extracted["kind"] } = {}): Promise<ModerationResult> {
   const now = opts.now ?? new Date();
   const pre = prefilter(text);
   const base = extract(pre.redacted, now);
+  if (!base.kind && opts.kindHint) base.kind = opts.kindHint;
   let out = { ...ruleDecision(pre, base), extracted: base } as { decision: Decision; code?: RCode; confidence: number; flags: string[]; extracted: Extracted };
   let latency: number | undefined;
   if (opts.classifier && !pre.hardReject) {
@@ -107,6 +108,7 @@ export async function moderateListing(text: string, opts: { now?: Date; classifi
       if (out.decision === "approve") out.decision = "review";
     }
   }
+  if (!out.extracted.kind && opts.kindHint) out.extracted.kind = opts.kindHint;
   const missing = missingFields(out.extracted);
   return { ...out, missing, pre, model: opts.classifier ? opts.model : "rules", latency_ms: latency };
 }

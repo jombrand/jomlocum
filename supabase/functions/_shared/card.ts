@@ -132,9 +132,10 @@ export function cardKeyboard(l: Pick<CardListing, "ref" | "status" | "kind">, bo
   };
 }
 
-/** Topic routing (owner brief): Dentist Locum · DSA Locum · Hiring Ads · Events · Post Your Listing. */
-export function topicKey(l: Pick<CardListing, "kind" | "role_needed">): "dentist" | "dsa" | "hiring" {
-  if (l.kind === "permanent") return "hiring";
+/** Topic routing (D-26/D-27): V → Find Dentist/DSA Locum Jobs · A → View Locum Listings · P → View Hiring Listings. Posting topics: intake, hiring_post. */
+export function topicKey(l: Pick<CardListing, "kind" | "role_needed">): "dentist" | "dsa" | "hiring" | "locums" {
+  if (l.kind === "permanent") return "hiring";      // 📋 View Hiring Listings
+  if (l.kind === "available") return "locums";      // 🙋 View Locum Listings (locums offering themselves)
   return l.role_needed === "dentist" ? "dentist" : "dsa";
 }
 

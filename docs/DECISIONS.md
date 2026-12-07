@@ -5,8 +5,8 @@ v1 decisions D-1…D-12 in `HANDOVER-v1.md` stay locked unless changed below.
 | # | Decision | Why |
 |---|---|---|
 | D-13 | Product name **JomLocum** (web app + Mini App + bot); Telegram group stays **@malaysiadental**. Repo `jomlocum`. | Owner brief 6 Dec. |
-| D-14 | Topics per owner: 📌 Rules · ✍️ Post Your Listing · 🦷 Dentist Locum · 🧑‍⚕️ DSA Locum · 💼 Hiring Ads · 📅 Dental Events. Locum-available posts (A refs) route to the Dentist/DSA topic of the role, tagged `#available` (no separate 🙋 topic). | Owner listed 5 channels; fewer topics = easier browsing. |
-| D-15 | Only ✍️ Post Your Listing is open to members; all other topics **closed** (bot/admin only). General topic closed + hidden. Bot deletes stray member messages as a safety net. | "No spam, standardised posts." |
+| D-14 | Topics per owner: 📌 Rules · ✍️ Post Locum Job Listings · 🦷 Find Dentist Locum Jobs · 🧑‍⚕️ Find DSA Locum Jobs · 💼 Post Hiring Ads (Dental) · 📅 Dental Events. Locum-available posts (A refs) route to the Dentist/DSA topic of the role, tagged `#available` (no separate 🙋 topic). | Owner listed 5 channels; fewer topics = easier browsing. |
+| D-15 | ✍️ Post Locum Job Listings and 💼 Post Hiring Ads (Dental) are open to members (see D-26/D-27); all other topics **closed** (bot/admin only). General topic closed + hidden. Bot deletes stray member messages as a safety net. | "No spam, standardised posts." |
 | D-16 | Group = **public** (anyone can view) + **Approve new members** ON. Bot screens every join request: spam name/bio/bot → decline; others → DM role pick + tap-the-🦷 captcha → approve. "None of these" → decline with web link. Unanswered requests expire in 24 h. | Owner reqs 1.4 + 1.5. |
 | D-17 | **One identity = Telegram user** across group, bot, Mini App and browser (Login Widget). No passwords/email auth. | Users stay on Telegram; zero sign-up friction. |
 | D-18 | Posters who complete a post in the group are published at once with consent **by conduct** (pinned notice + posting), logged `basis='conduct'`. Anything else (apply, alerts, profile) needs explicit 3-step consent. | Non-tech posters; PDP Regulations 2013 reg.3 allows any recordable form. **Confirmed by owner 7 Dec 2026.** |
@@ -17,6 +17,8 @@ v1 decisions D-1…D-12 in `HANDOVER-v1.md` stay locked unless changed below.
 | D-23 | Events calendar: submitted via web form (bot `/event` opens it) → admin approve → card in 📅 topic + auto-pinned "Upcoming events" message refreshed daily. | Owner req 1.3 + event-organiser monetisation. |
 | D-24 | Telegram via raw Bot API (no grammY); Mini App via `telegram-web-app.js` (no `@telegram-apps/sdk`). | Fewer deps, testable. |
 | D-25 | DB access via postgres.js on `SUPABASE_DB_URL` (not supabase-js/PostgREST). | Enables real-Postgres e2e tests without Docker; RLS deny-all unchanged. |
+| D-26 | Topic renames (owner, 7 Dec 2026): Post Locum Job Listings · Find Dentist Locum Jobs · Find DSA Locum Jobs · Post Hiring Ads (Dental). Hiring posting topic (`hiring_post`) open to members: same intake, default kind = permanent (a post that says "locum" still routes to the locum topic); raw post deleted. Existing topics renamed by `setup_telegram.ts` (editForumTopic). | Topic names say what to do; "Post Hiring Ads" implies members post there. |
+| D-27 | Added view topics (owner, 7 Dec 2026): 🙋 View Locum Listings (A cards: locums available, supersedes D-14's "A cards in role topic") and 📋 View Hiring Listings (P cards). Posting and viewing are split: members post in ✍️ / 💼, read in 🦷 / 🧑‍⚕️ / 🙋 / 📋. Topic keys: intake, hiring_post (open) · dentist, dsa, locums, hiring, events, rules (closed). | Clinics need a clean list of available locums; hiring feed stays free of raw posts. |
 
 ## Fixes vs v1 docs
 | # | Fix |

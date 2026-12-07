@@ -47,8 +47,9 @@ async function onGroupMessage(ctx: Ctx, msg: Any, edited: boolean) {
   if (msg.sender_chat?.id === ctx.env.TG_GROUP_ID || ctx.env.TG_ADMIN_IDS.includes(msg.from.id)) return; // admins
   if (msg.from.is_bot) return;
   if (edited) return;
-  const [intake] = await ctx.sql`select thread_id from tg_topics where key = 'intake'`;
-  if (intake && Number(msg.message_thread_id) === Number(intake.thread_id)) return await handleIntake(ctx, msg);
+  const open = await ctx.sql`select key, thread_id from tg_topics where key in ('intake', 'hiring_post')`;
+  const hit = open.find((t) => Number(t.thread_id) === Number(msg.message_thread_id));
+  if (hit) return await handleIntake(ctx, msg, hit.key === "hiring_post" ? { kindHint: "permanent" } : {});
   return await guardGroupMessage(ctx, msg);
 }
 
@@ -211,7 +212,7 @@ async function onHomeState(ctx: Ctx, p: Profile, cq: Any, stateId: number) {
     await ctx.tg.send(tgId, "Share your phone number so clinics can reach you after you are accepted (never shown publicly).",
       { reply_markup: { keyboard: [[{ text: "📞 Share my number", request_contact: true }], [{ text: "🔎 Find Jobs" }]], resize_keyboard: true, one_time_keyboard: true } });
   } else {
-    await ctx.tg.send(tgId, "✅ You're set up. Post a job any time by sending it to me, or in ✍️ Post Your Listing in the group.", { reply_markup: MENU(ctx.env) });
+    await ctx.tg.send(tgId, "✅ You're set up. Post a job any time by sending it to me, or in ✍️ Post Locum Job Listings in the group.", { reply_markup: MENU(ctx.env) });
   }
   const st = await getStep(ctx, tgId);
   if (st?.step === "pending" && st.data.payload) return await runPayload(ctx, p2, st.data.payload);

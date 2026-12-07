@@ -6,10 +6,12 @@
 | Topic | Who posts | Content |
 |---|---|---|
 | 📌 Rules & How to Post | admin | pinned rules (`copy.ts PINNED_RULES`) |
-| ✍️ Post Your Listing | **members** | any format → bot converts to a card, deletes the raw post |
-| 🦷 Dentist Locum | bot | V cards (dentist) + A cards (dentist available) |
-| 🧑‍⚕️ DSA Locum | bot | V cards (DSA) + A cards (DSA available) |
-| 💼 Hiring Ads | bot | P cards (permanent / part-time, both roles) |
+| ✍️ Post Locum Job Listings | **members** | any format → bot converts to a card, deletes the raw post |
+| 🦷 Find Dentist Locum Jobs | bot | V cards (dentist) |
+| 🧑‍⚕️ Find DSA Locum Jobs | bot | V cards (DSA) |
+| 🙋 View Locum Listings | bot | A cards (dentists / DSAs available for locum) |
+| 💼 Post Hiring Ads (Dental) | **members** | hiring ads in any format → bot converts to a P card, deletes the raw post |
+| 📋 View Hiring Listings | bot | P cards (permanent / part-time, both roles) |
 | 📅 Dental Events | bot | E cards + pinned "Upcoming events" calendar |
 
 ## B. What a post needs

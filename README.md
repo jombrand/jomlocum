@@ -14,8 +14,8 @@ Free dental locum & jobs platform for Malaysia. The Telegram group stays the mai
 ## Architecture
 ```
 Telegram @malaysiadental (public supergroup, topics, join approval)
- ├─ ✍️ Post Your Listing (members) ──webhook──► fn bot ─► moderate (regex → Claude Haiku 5.5) ─► Postgres
- │                                                  └─► card → 🦷 / 🧑‍⚕️ / 💼 topic · raw deleted · poster DM / deep link
+ ├─ ✍️ Post Locum Job Listings · 💼 Post Hiring Ads (members) ──webhook──► fn bot ─► moderate (regex → Claude Haiku 5.5) ─► Postgres
+ │                                                  └─► card → 🦷 / 🧑‍⚕️ / 🙋 / 📋 topic · raw deleted · poster DM / deep link
  ├─ join request ─► fn bot ─► screen ─► DM role + 🦷 captcha ─► approve/decline
  └─ DM bot: menu · Find Jobs · Alerts · Post · My Listings · Apply relay · /queue (admin)
 JomLocum web / Mini App (static, Vite+React) ─HTTPS + Telegram auth─► fn api ─► Postgres

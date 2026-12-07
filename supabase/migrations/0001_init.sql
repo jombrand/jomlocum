@@ -293,7 +293,7 @@ create table events (
 
 -- ───────────────────────── telegram ops ─────────────────────────
 create table tg_topics (                                   -- written by scripts/setup_telegram.ts
-  key       text primary key,                              -- intake|dentist|dsa|hiring|events|rules
+  key       text primary key,                              -- intake|hiring_post (member-open) · dentist|dsa|locums|hiring|events|rules (bot-only)
   chat_id   bigint not null,
   thread_id bigint not null,
   name      text not null

@@ -18,13 +18,15 @@ const tg = new Tg(env("TG_BOT_TOKEN"));
 const chat = Number(env("TG_GROUP_ID"));
 const sql = postgres(env("DB_URL"), { prepare: false });
 
-// Owner brief: Dentists Locum · DSA Locums · Hiring Ads · Upcoming Dental Events · Post Your Listing (+ rules)
+// Owner brief: Find Dentist Locum Jobs · Find DSA Locum Jobs · Post Hiring Ads (Dental) · Upcoming Dental Events · Post Locum Job Listings (+ rules). Member-open: intake + hiring_post. View topics: dentist, dsa, locums, hiring.
 const TOPICS = [
   { key: "rules", name: "📌 Rules & How to Post", color: 16766590, closed: true },
-  { key: "intake", name: "✍️ Post Your Listing", color: 9367192, closed: false },
-  { key: "dentist", name: "🦷 Dentist Locum", color: 7322096, closed: true },
-  { key: "dsa", name: "🧑‍⚕️ DSA Locum", color: 13338331, closed: true },
-  { key: "hiring", name: "💼 Hiring Ads", color: 16749490, closed: true },
+  { key: "intake", name: "✍️ Post Locum Job Listings", color: 9367192, closed: false },
+  { key: "dentist", name: "🦷 Find Dentist Locum Jobs", color: 7322096, closed: true },
+  { key: "dsa", name: "🧑‍⚕️ Find DSA Locum Jobs", color: 13338331, closed: true },
+  { key: "locums", name: "🙋 View Locum Listings", color: 7322096, closed: true },
+  { key: "hiring_post", name: "💼 Post Hiring Ads (Dental)", color: 16749490, closed: false },
+  { key: "hiring", name: "📋 View Hiring Listings", color: 16749490, closed: true },
   { key: "events", name: "📅 Dental Events", color: 16478047, closed: true },
 ];
 
@@ -54,7 +56,10 @@ for (const t of TOPICS) {
       if (!res.ok) throw new Error(`createForumTopic ${t.name}: ${res.description}`);
       id = res.result!.message_thread_id;
     }
-  } else log(`topic ${t.name} exists (${id})`);
+  } else {
+    log(`topic ${t.name} exists (${id}) → set name`);
+    if (apply) await tg.call("editForumTopic", { chat_id: chat, message_thread_id: id, name: t.name });
+  }
   if (apply && id) {
     await sql`insert into tg_topics values (${t.key}, ${chat}, ${id}, ${t.name})
               on conflict (key) do update set thread_id = excluded.thread_id, name = excluded.name, chat_id = excluded.chat_id`;
@@ -62,7 +67,7 @@ for (const t of TOPICS) {
     else await tg.call("reopenForumTopic", { chat_id: chat, message_thread_id: id });
   }
 }
-log("close + hide General topic (members post only in ✍️ Post Your Listing)");
+log("close + hide General topic (members post only in ✍️ Post Locum Job Listings)");
 if (apply) { await tg.call("closeGeneralForumTopic", { chat_id: chat }); await tg.call("hideGeneralForumTopic", { chat_id: chat }); }
 
 log("member permissions: text only; no media/links/polls/invites (cuts spam)");
@@ -82,6 +87,9 @@ if (apply) {
   const [intake] = await sql`select thread_id from tg_topics where key = 'intake'`;
   const how = await tg.send(chat, "✍️ <b>Post your job here in any format.</b>\nInclude role, date and time, area, rate (a number), clinic and contact name. The bot turns it into a standard card in the right topic. Phone numbers are removed — applicants reach you through the bot.", { message_thread_id: Number(intake.thread_id) });
   if (how.ok) await tg.call("pinChatMessage", { chat_id: chat, message_id: how.result!.message_id, disable_notification: true });
+  const [hiring] = await sql`select thread_id from tg_topics where key = 'hiring_post'`;
+  const hh = await tg.send(chat, "💼 <b>Post your permanent / part-time dental hiring ad here in any format.</b>\nInclude role (dentist or DSA), area, salary (a number), clinic and contact name. The bot turns it into a standard card in 📋 View Hiring Listings. Phone numbers are removed — applicants reach you through the bot.", { message_thread_id: Number(hiring.thread_id) });
+  if (hh.ok) await tg.call("pinChatMessage", { chat_id: chat, message_id: hh.result!.message_id, disable_notification: true });
 }
 
 const commands = [

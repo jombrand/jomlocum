@@ -15,7 +15,7 @@ Context + decisions: `docs/DECISIONS.md` (supersedes `docs/HANDOVER-v1.md` where
 - `country_code` on every geo/actor row (MY active; SG/ID/BN seeded inactive).
 - Roles: dentist · dsa · clinic · supplier. Segments: dental_student, gap_ndop, gdp, specialist, locum_dsa, clinic_provider, clinic_manager, supplier, event_organiser.
 - Suppliers can't post job listings or join clinics. Students/GAP can't be offered as practising dentists. Dentist applications/availability need APC covering the dates (DB triggers).
-- Telegram topics: 📌 Rules · ✍️ Post Your Listing (only open topic) · 🦷 Dentist Locum · 🧑‍⚕️ DSA Locum · 💼 Hiring Ads · 📅 Dental Events.
+- Telegram topics: 📌 Rules · ✍️ Post Locum Job Listings (open) · 💼 Post Hiring Ads (Dental) (open) · 🦷 Find Dentist Locum Jobs · 🧑‍⚕️ Find DSA Locum Jobs · 🙋 View Locum Listings (A cards) · 📋 View Hiring Listings (P cards) · 📅 Dental Events. Open topics = posting; others bot-only.
 
 ## Stack (lean, no server)
 ```

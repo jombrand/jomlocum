@@ -58,11 +58,14 @@ export const SEGMENTS = [
 export const PINNED_RULES = `<b>📌 How this group works</b>
 
 <b>Looking for a locum or staff?</b>
-Post in <b>✍️ Post Your Listing</b> in any format. Include: role, date and time, area, rate (a number), clinic name, contact name.
+Locum jobs (or "I'm available"): post in <b>✍️ Post Locum Job Listings</b>. Permanent / part-time staff: post in <b>💼 Post Hiring Ads (Dental)</b>. Any format. Include: role, date and time, area, rate (a number), clinic name, contact name.
 Our bot turns it into a standard card in the right topic within seconds. If something is missing, the bot asks you.
 
+<b>Need a locum fast?</b>
+Browse 🙋 View Locum Listings: dentists and DSAs who are available, with APC status.
+
 <b>Looking for jobs?</b>
-Browse 🦷 Dentist Locum, 🧑‍⚕️ DSA Locum and 💼 Hiring Ads, or open the bot → 🔎 Find Jobs. Turn on 🔔 Job Alerts to get matching jobs by DM.
+Browse 🦷 Find Dentist Locum Jobs, 🧑‍⚕️ Find DSA Locum Jobs and 📋 View Hiring Listings, or open the bot → 🔎 Find Jobs. Turn on 🔔 Job Alerts to get matching jobs by DM.
 Tap ✋ Apply on any card. The clinic gets your profile and shares contact details when they accept.
 
 <b>Rules</b>

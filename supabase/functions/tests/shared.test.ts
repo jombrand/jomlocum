@@ -157,7 +157,7 @@ Deno.test("card routing + keyboard", () => {
   assertEquals(topicKey(CARD), "dentist");
   assertEquals(topicKey({ kind: "locum_vacancy", role_needed: "dsa" }), "dsa");
   assertEquals(topicKey({ kind: "permanent", role_needed: "dsa" }), "hiring");
-  assertEquals(topicKey({ kind: "available", role_needed: "dentist" }), "dentist");
+  assertEquals(topicKey({ kind: "available", role_needed: "dentist" }), "locums");
   const k = cardKeyboard(CARD, "JomLocumBot", "https://app.x");
   assertEquals(k.inline_keyboard[0][0].url, "https://t.me/JomLocumBot?start=apply_V0123");
   assertEquals(cardKeyboard({ ...CARD, status: "filled" }, "b", "https://app.x").inline_keyboard[0].length, 1);
@@ -202,4 +202,13 @@ Deno.test("join screening + captcha", () => {
     assertEquals(c.options[c.answerIndex], "🦷");
     assertEquals(new Set(c.options).size, 4);
   }
+});
+
+Deno.test("hiring topic: kindHint defaults to permanent, explicit locum wins", async () => {
+  const now = new Date("2026-12-07T02:00:00Z");
+  const a = await moderateListing("Klinik Pergigian Ceria Shah Alam needs dentist, basic RM6000/month, contact Dr Tan", { now, kindHint: "permanent" });
+  assertEquals(a.extracted.kind, "permanent");
+  assertEquals(topicKey({ kind: a.extracted.kind!, role_needed: "dentist" }), "hiring");
+  const b = await moderateListing("Need locum dentist Sat 12/12 9-6 Puchong RM40/hr Klinik Senyum Dr Lim", { now, kindHint: "permanent" });
+  assertEquals(b.extracted.kind, "locum_vacancy");
 });

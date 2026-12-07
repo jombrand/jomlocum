@@ -1,4 +1,4 @@
-// ✍️ Post Your Listing intake: member posts any format → moderate → card in the right topic → raw deleted → poster told.
+// ✍️ Post Locum Job Listings intake: member posts any format → moderate → card in the right topic → raw deleted → poster told.
 // INTAKE_DRY_RUN=true → classify + log only (Phase B gate: ≥90% field accuracy before going live).
 import { moderateListing, isSpamMessage } from "../_shared/moderate.ts";
 import { R_REPLY, FIELD_PROMPT, NOTICE_VERSION, RATE_HINT } from "../_shared/copy.ts";
@@ -35,13 +35,13 @@ export async function strike(ctx: Ctx, p: Profile, reason: string) {
   }
 }
 
-export async function handleIntake(ctx: Ctx, msg: Msg, opts: { viaDm?: boolean } = {}) {
+export async function handleIntake(ctx: Ctx, msg: Msg, opts: { viaDm?: boolean; kindHint?: "permanent" } = {}) {
   const text: string = msg.text ?? msg.caption ?? "";
   const from = msg.from;
   const thread = msg.message_thread_id;
   const dry = ctx.env.INTAKE_DRY_RUN && !opts.viaDm;
   const now = ctx.now?.() ?? new Date();
-  const m = await moderateListing(text, { now, classifier: ctx.classifier, model: ctx.classifier ? "claude-haiku-5-5" : "rules" });
+  const m = await moderateListing(text, { now, classifier: ctx.classifier, model: ctx.classifier ? "claude-haiku-5-5" : "rules", kindHint: opts.kindHint });
   const p = await upsertTgProfile(ctx, from, opts.viaDm);
   await logModeration(ctx, { type: "listing", tgUserId: from.id }, text, m, dry);
   if (dry) return;
@@ -177,7 +177,7 @@ export async function guardGroupMessage(ctx: Ctx, msg: Msg) {
   const p = await upsertTgProfile(ctx, msg.from);
   if (code) await strike(ctx, p, code);
   if (p.tg_started_bot) {
-    await ctx.tg.send(Number(p.tg_user_id), code ? R_REPLY[code] : "Please post jobs in ✍️ Post Your Listing, or send them to me here. Other topics are bot-only so members can browse easily.");
+    await ctx.tg.send(Number(p.tg_user_id), code ? R_REPLY[code] : "Please post locum jobs in ✍️ Post Locum Job Listings, hiring ads in 💼 Post Hiring Ads (Dental), or send them to me here. Other topics are bot-only so members can browse easily.");
   }
 }
 

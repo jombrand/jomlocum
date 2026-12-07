@@ -49,8 +49,9 @@ Deno.test({ name: "e2e: onboarding → intake → card → alert → apply → a
   const sql = postgres(DB!, { prepare: false, max: 2, types: { bigint: postgres.BigInt }, transform: { undefined: null }, onnotice: () => {} });
   const { tg, calls } = fakeTg();
   const ctx: Ctx = { sql: sql as any, tg, env, now: () => new Date("2026-12-06T04:00:00Z") };
-  await sql`insert into tg_topics values ('intake', ${GROUP}, 10, '✍️ Post Your Listing'), ('dentist', ${GROUP}, 11, '🦷 Dentist Locum'),
-            ('dsa', ${GROUP}, 12, '🧑‍⚕️ DSA Locum'), ('hiring', ${GROUP}, 13, '💼 Hiring Ads'), ('events', ${GROUP}, 14, '📅 Dental Events')`;
+  await sql`insert into tg_topics values ('intake', ${GROUP}, 10, '✍️ Post Locum Job Listings'), ('dentist', ${GROUP}, 11, '🦷 Find Dentist Locum Jobs'),
+            ('dsa', ${GROUP}, 12, '🧑‍⚕️ Find DSA Locum Jobs'), ('hiring', ${GROUP}, 13, '📋 View Hiring Listings'), ('events', ${GROUP}, 14, '📅 Dental Events'),
+            ('hiring_post', ${GROUP}, 15, '💼 Post Hiring Ads (Dental)'), ('locums', ${GROUP}, 16, '🙋 View Locum Listings')`;
   const [sel] = await sql`select id from regions where slug = 'selangor' and level = 1`;
 
   // 1. Dentist onboards via bot: /start → consent ×3 → segment → state → alert auto-created → shares phone
@@ -142,6 +143,13 @@ Contact: Dr Lim 012-345 6789`));
   await handleUpdate(ctx, dm(clinic, "RM100/day"));
   const dsaCard = calls.find((c) => c.method === "sendMessage" && c.body.message_thread_id === 12);
   assert(dsaCard?.body.text.includes("RM100/day"), "DSA card published after fix");
+
+  // 9b. Hiring ad posted by a member in 💼 Post Hiring Ads (Dental) → P card in 📋 View Hiring Listings, raw deleted
+  calls.length = 0;
+  await handleUpdate(ctx, groupMsg(clinic, 15, "Klinik Pergigian Senyum Puchong Selangor needs a full-time dentist, basic RM6000/month. Contact Dr Lim"));
+  assert(calls.some((c) => c.method === "deleteMessage"), "raw hiring post deleted");
+  const pCard = calls.find((c) => c.method === "sendMessage" && c.body.message_thread_id === 13 && /HIRING/.test(c.body.text));
+  assert(pCard?.body.text.includes("RM6,000/month") || pCard?.body.text.includes("RM6000/month"), "P card in hiring topic: " + pCard?.body.text);
 
   // 10. Off-topic member message in a job topic → deleted
   calls.length = 0;
