@@ -2,11 +2,12 @@
 import { memberCallback, memberCommand } from "./members.ts";
 import { kb } from "../_shared/tg.ts";
 import { esc, renderCard, cardKeyboard } from "../_shared/card.ts";
-import { CONSENT_Q, NOTICE_VERSION, PRIVACY_SHORT, SEGMENTS, WELCOME, R_REPLY } from "../_shared/copy.ts";
+import { CONSENT_Q, NOTICE_VERSION, PRIVACY_SHORT, SEGMENTS, WELCOME, R_REPLY, CV_PROMPT, CV_SAVED, CV_BAD, CV_PHOTO } from "../_shared/copy.ts";
 import { friendly } from "../_shared/db.ts";
 import {
   type Ctx, type Profile, upsertTgProfile, profileByTg, recordConsent, hasConsent, applyToListing, decideApplication,
   setListingStatus, cardRow, listingLine, publishListing, syncCard, syncEvent, refreshCalendar, audit, applicantSummary,
+  sendCv, CV_MIME, CV_MAX_BYTES,
 } from "../_shared/service.ts";
 import { handleIntake, askNextField, applyFix, guardGroupMessage } from "./intake.ts";
 import { onJoinRequest, onJoinCallback } from "./join.ts";
@@ -90,8 +91,15 @@ async function onPrivate(ctx: Ctx, msg: Any) {
     await ctx.tg.send(tgId, "📞 Saved. Your number is only shared when you accept or are accepted.", { reply_markup: MENU(ctx.env) });
     const st = await getStep(ctx, tgId);
     if (st?.step === "need_phone" && st.data.ref) { await clearStep(ctx, tgId); return await startApply(ctx, { ...p, phone: msg.contact.phone_number }, st.data.ref); }
+    if (["dentist", "dsa"].includes(p.role ?? "") && !p.cv_file_id && !st) {
+      await setStep(ctx, tgId, "cv", {});
+      await ctx.tg.send(tgId, CV_PROMPT, { reply_markup: kb([[{ text: "⏭ Skip for now", data: "cv:skip" }]]) });
+    }
     return;
   }
+
+  if (msg.document) return await onCvUpload(ctx, p, msg.document);
+  if (msg.photo && !text) return void await ctx.tg.send(tgId, CV_PHOTO);
 
   if (text.startsWith("/")) {
     const [cmd, ...rest] = text.split(/\s+/);
@@ -105,6 +113,7 @@ async function onPrivate(ctx: Ctx, msg: Any) {
       case "/my": return await myListings(ctx, p);
       case "/profile": return await profileView(ctx, p);
       case "/privacy": return await privacyView(ctx, p);
+      case "/cv": return await cvView(ctx, p);
       case "/event": return void await ctx.tg.send(tgId, "Submit a dental event (CPD, course, talk, exhibition). Our admin approves it before it appears in 📅 Dental Events.",
         { reply_markup: kb([[{ text: "📅 Submit an event", web_app: `${ctx.env.WEB_URL}/#/events/new` }]]) });
       case "/cancel": await clearStep(ctx, tgId); return void await ctx.tg.send(tgId, "Cancelled.", { reply_markup: MENU(ctx.env) });
@@ -152,6 +161,35 @@ async function onPrivate(ctx: Ctx, msg: Any) {
   return await showMenu(ctx, p);
 }
 
+// ───────── CV (D-36) ─────────
+async function cvView(ctx: Ctx, p: Profile) {
+  if (!(await requireOnboarded(ctx, p))) return;
+  const tgId = Number(p.tg_user_id);
+  if (p.cv_file_id) return void await ctx.tg.send(tgId, `📄 Saved CV: <b>${esc(p.cv_file_name ?? "file")}</b>\nShared only with posters you apply to. Send a new file to replace it.`,
+    { reply_markup: kb([[{ text: "🗑 Remove my CV", data: "cv:del" }]]) });
+  await setStep(ctx, tgId, "cv", {});
+  await ctx.tg.send(tgId, CV_PROMPT, { reply_markup: kb([[{ text: "⏭ Skip for now", data: "cv:skip" }]]) });
+}
+
+async function onCvUpload(ctx: Ctx, p: Profile, d: Any) {
+  if (!(await requireOnboarded(ctx, p))) return;
+  const tgId = Number(p.tg_user_id);
+  if (!CV_MIME.includes(d.mime_type) || (d.file_size ?? 0) > CV_MAX_BYTES) return void await ctx.tg.send(tgId, CV_BAD);
+  const name = String(d.file_name ?? "CV").slice(0, 120);
+  await ctx.sql`update profiles set cv_file_id = ${d.file_id}, cv_file_name = ${name}, cv_mime = ${d.mime_type}, cv_uploaded_at = now() where id = ${p.id}`;
+  await ctx.tg.send(tgId, CV_SAVED, { reply_markup: MENU(ctx.env) });
+  const st = await getStep(ctx, tgId);
+  if (st?.step !== "cv") return;
+  await clearStep(ctx, tgId);
+  if (!st.data.app_id) return;
+  // CV added right after applying → send it to that poster now (if reachable), with the decision buttons.
+  const [a] = await ctx.sql`select a.id, a.status, l.ref, po.tg_user_id po_tg, po.tg_started_bot po_ok from applications a
+      join listings l on l.id = a.listing_id join profiles po on po.id = l.poster_id where a.id = ${st.data.app_id}`;
+  if (!a?.po_ok || !["applied", "shortlisted"].includes(a.status)) return;
+  await ctx.tg.doc(Number(a.po_tg), d.file_id, `📄 CV added by ${esc(p.display_name ?? "the applicant")} for <b>${a.ref}</b>\nConfidential: use only to assess this application.`,
+    { reply_markup: kb([[{ text: "✅ Accept", data: `acc:${a.id}` }, { text: "❌ Decline", data: `dec:${a.id}` }]]) });
+}
+
 async function requireOnboarded(ctx: Ctx, p: Profile): Promise<boolean> {
   if (p.onboarded_at && (await hasConsent(ctx, p.id))) return true;
   await onStart(ctx, p, "");
@@ -161,6 +199,7 @@ async function requireOnboarded(ctx: Ctx, p: Profile): Promise<boolean> {
 async function onStart(ctx: Ctx, p: Profile, payload: string) {
   const tgId = Number(p.tg_user_id);
   if (payload) await setStep(ctx, tgId, "pending", { payload });
+  if (payload.startsWith("ob_")) await audit(ctx, String(tgId), "onboard_link", "profile", p.id, { src: payload.slice(3, 30), returning: !!p.onboarded_at });
   if (!(p.onboarded_at && (await hasConsent(ctx, p.id)))) {
     await ctx.tg.send(tgId, WELCOME, { reply_markup: MENU(ctx.env) });
     await ctx.tg.send(tgId, PRIVACY_SHORT.replace("{privacy_url}", ctx.env.PRIVACY_URL));
@@ -176,6 +215,8 @@ async function runPayload(ctx: Ctx, p: Profile, payload: string) {
   if (payload.startsWith("apply_")) return await startApply(ctx, p, payload.slice(6));
   if (payload.startsWith("fin_")) return await askNextField(ctx, p, payload.slice(4));
   if (payload.startsWith("mg_")) return await manageListing(ctx, p, payload.slice(3));
+  if (payload === "cv") return await cvView(ctx, p);
+  if (payload.startsWith("ob_")) return await showMenu(ctx, p);
   return await showMenu(ctx, p);
 }
 
@@ -280,11 +321,16 @@ async function startApply(ctx: Ctx, p: Profile, ref: string) {
       { reply_markup: { keyboard: [[{ text: "📞 Share my number", request_contact: true }]], resize_keyboard: true, one_time_keyboard: true } });
   }
   try {
-    const { delivered } = await applyToListing(ctx, ref, p);
+    const { id: appId, delivered } = await applyToListing(ctx, ref, p);
     await ctx.tg.send(tgId, delivered
       ? `✅ Sent to the poster of <b>${ref}</b>.\nIf they accept, you'll get their contact here.`
       : `✅ Applied to <b>${ref}</b>.\nThe poster hasn't connected to this bot yet, so we've notified them in the group. If they accept, you'll get their contact here.`,
       { reply_markup: MENU(ctx.env) });
+    if (p.cv_file_id) await ctx.tg.send(tgId, `📄 Your saved CV (${esc(p.cv_file_name ?? "file")}) is attached to this application.`);
+    else {
+      await setStep(ctx, tgId, "cv", { ref, app_id: appId });
+      await ctx.tg.send(tgId, CV_PROMPT, { reply_markup: kb([[{ text: "⏭ Skip for now", data: "cv:skip" }]]) });
+    }
   } catch (e) {
     await ctx.tg.send(tgId, esc(friendly(e)));
   }
@@ -315,7 +361,7 @@ async function manageListing(ctx: Ctx, p: Profile, ref: string) {
   const tgId = Number(p.tg_user_id);
   if (!l || l.poster_id !== p.id) return void await ctx.tg.send(tgId, "Listing not found.");
   if (l.status === "draft") return await askNextField(ctx, p, ref);
-  const apps = await ctx.sql`select a.id, a.status, pr.display_name, pr.segment, pr.verification_status, pr.rating_avg, pr.rating_count, pr.years_experience, pr.specialty
+  const apps = await ctx.sql`select a.id, a.status, pr.cv_file_id, pr.display_name, pr.segment, pr.verification_status, pr.rating_avg, pr.rating_count, pr.years_experience, pr.specialty
       from applications a join profiles pr on pr.id = a.applicant_id join listings l on l.id = a.listing_id
      where l.ref = ${ref} order by a.created_at`;
   await ctx.tg.send(tgId, renderCard(l), {
@@ -326,7 +372,8 @@ async function manageListing(ctx: Ctx, p: Profile, ref: string) {
   });
   for (const a of apps.filter((a) => ["applied", "shortlisted"].includes(a.status))) {
     await ctx.tg.send(tgId, applicantSummary(a as never), {
-      reply_markup: kb([[{ text: "✅ Accept", data: `acc:${a.id}` }, { text: "❌ Decline", data: `dec:${a.id}` }]]),
+      reply_markup: kb([[{ text: "✅ Accept", data: `acc:${a.id}` }, { text: "❌ Decline", data: `dec:${a.id}` }],
+        ...(a.cv_file_id ? [[{ text: "📄 View CV", data: `cv:${a.id}` }]] : [])]),
     });
   }
 }
@@ -392,7 +439,13 @@ async function adminCommand(ctx: Ctx, tgId: number, cmd: string, _arg: string) {
       (select count(*) from applications where created_at > now() - interval '7 days')::int applications_7d,
       (select count(*) from listings where filled_at > now() - interval '30 days')::int filled_30d,
       (select round(100.0 * count(*) filter (where decision = 'approve') / nullif(count(*),0), 1) from moderation_log where created_at > now() - interval '7 days') auto_approve_pct,
-      (select count(*) from join_requests where status = 'declined' and created_at > now() - interval '7 days')::int joins_blocked_7d`;
+      (select count(*) from join_requests where status = 'declined' and created_at > now() - interval '7 days')::int joins_blocked_7d,
+      (select count(*) from profiles where tg_started_bot and erased_at is null)::int started_bot,
+      (select count(*) from profiles where phone is not null and erased_at is null)::int with_phone,
+      (select count(*) from profiles where cv_file_id is not null)::int with_cv,
+      (select count(distinct entity_id) from audit_log where action = 'onboard_link')::int via_onboard_links`;
+    const mc = await ctx.tg.call<number>("getChatMemberCount", { chat_id: ctx.env.TG_GROUP_ID });
+    if (mc.ok) (s as Record<string, unknown>).group_members = mc.result;
     return void await ctx.tg.send(tgId, `<b>📊 Stats</b>\n${Object.entries(s).map(([k, v]) => `${k}: ${v ?? 0}`).join("\n")}`);
   }
   if (cmd === "/queue") {
@@ -483,6 +536,15 @@ async function onCallback(ctx: Ctx, cq: Any) {
       catch (e) { await ctx.tg.send(chat, esc(friendly(e))); }
       return;
     case "my": return await manageListing(ctx, p, parts[1]);
+    case "cv":
+      if (parts[1] === "skip") { await clearStep(ctx, chat); return void await ctx.tg.send(chat, "No problem. You can add a CV any time with /cv.", { reply_markup: MENU(ctx.env) }); }
+      if (parts[1] === "del") {
+        await ctx.sql`update profiles set cv_file_id = null, cv_file_name = null, cv_mime = null, cv_uploaded_at = null where id = ${p.id}`;
+        await audit(ctx, String(chat), "cv_delete", "profile", p.id);
+        return void await ctx.tg.send(chat, "🗑 Your CV was removed.");
+      }
+      try { await sendCv(ctx, parts[1], p, ctx.env.TG_ADMIN_IDS.includes(chat)); } catch (e) { await ctx.tg.send(chat, esc(friendly(e))); }
+      return;
     case "fx": {
       const err = await applyFix(ctx, p, parts[1], parts[2], parts.slice(3).join(":"));
       if (err) return void await ctx.tg.send(chat, esc(err));

@@ -7,7 +7,7 @@ import type { Ctx } from "../_shared/service.ts";
 import type { Env } from "../_shared/env.ts";
 import { handleUpdate } from "../bot/handler.ts";
 import { handleApi } from "../api/handler.ts";
-import { runTick } from "../cron/handler.ts";
+import { runTick, announceOnboard } from "../cron/handler.ts";
 import { buildInitData } from "../_shared/auth.ts";
 
 const DB = Deno.env.get("TEST_DB_URL");
@@ -100,13 +100,22 @@ Contact: Dr Lim 012-345 6789`));
   await handleUpdate(ctx, cb(dr, `ap:${ref}`));
   assert(lastTo(calls, dr.id)!.body.text.includes("APC expiry"));
   await handleUpdate(ctx, dm(dr, "31/12/2027"));
-  assert(lastTo(calls, dr.id)!.body.text.includes("notified them in the group"), lastTo(calls, dr.id)!.body.text);
+  assert(calls.some((c) => c.body.chat_id === dr.id && String(c.body.text).includes("notified them in the group")), "applicant told poster was nudged");
   const nudge = calls.find((c) => c.method === "sendMessage" && c.body.reply_parameters && String(c.body.text).includes(ref));
   assert(nudge, "poster nudged in group under the card");
   assert(nudge!.body.text.includes(`tg://user?id=${clinic.id}`) && btns(nudge).some((b) => b.url?.includes(`start=mg_${ref}`)), "nudge mentions poster + deep link");
   assert(!String(nudge!.body.text).includes("345 6789"), "no contact in nudge");
   const [{ applicant_nudged_at }] = await sql`select applicant_nudged_at from listings where ref = ${ref}`;
   assert(applicant_nudged_at, "nudge throttle stamped");
+
+  // 4b. D-36: optional CV prompt after applying → bad file rejected → PDF saved
+  assert(calls.some((c) => c.body.chat_id === dr.id && String(c.body.text).includes("(Optional) Upload your CV/Resume for better locum request approval chance")), "CV prompt shown");
+  await handleUpdate(ctx, dm(dr, "", { document: { file_id: "EXE1", file_name: "x.exe", mime_type: "application/x-msdownload", file_size: 10 } }));
+  assert(lastTo(calls, dr.id)!.body.text.includes("PDF, Word"), "non-CV file rejected");
+  await handleUpdate(ctx, dm(dr, "", { document: { file_id: "CVPDF1", file_name: "dr_cv.pdf", mime_type: "application/pdf", file_size: 120000 } }));
+  assert(lastTo(calls, dr.id)!.body.text.includes("CV saved"), "CV saved");
+  const [cvp] = await sql`select cv_file_id from profiles where tg_user_id = ${dr.id}`;
+  assertEquals(cvp.cv_file_id, "CVPDF1");
 
   // 5. Clinic taps deep link → onboards → sees listing + applicant → accepts → contacts exchanged
   calls.length = 0;
@@ -118,6 +127,13 @@ Contact: Dr Lim 012-345 6789`));
   await handleUpdate(ctx, cb(clinic, `hs:${sel.id}`));
   const accBtn = calls.flatMap((c) => btns(c)).find((b) => b.callback_data?.startsWith("acc:"));
   assert(accBtn, "applicant shown with Accept button after deep link");
+  const cvBtn = calls.flatMap((c) => btns(c)).find((b) => b.callback_data?.startsWith("cv:"));
+  assert(cvBtn && calls.some((c) => String(c.body.text).includes("📄 CV attached")), "poster sees CV attached + View CV");
+  await handleUpdate(ctx, cb(dr, cvBtn!.callback_data!));
+  assert(!calls.some((c) => c.method === "sendDocument" && c.body.chat_id === dr.id), "non-poster cannot pull CV");
+  await handleUpdate(ctx, cb(clinic, cvBtn!.callback_data!));
+  const docSent = calls.find((c) => c.method === "sendDocument" && c.body.chat_id === clinic.id);
+  assertEquals(docSent?.body.document, "CVPDF1", "poster receives CV document");
   calls.length = 0;
   await handleUpdate(ctx, cb(clinic, accBtn!.callback_data!));
   assert(lastTo(calls, dr.id)!.body.text.includes("you were accepted"));
@@ -306,6 +322,22 @@ APC valid until: 31/12/2027`));
   const t2 = await runTick(ctx);
   assert(t2.expired >= 1);
   assert(calls.some((c) => c.method === "editMessageText" && String(c.body.text).includes("⚫ EXPIRED")), "expired card edited");
+
+  // 14. D-37 onboarding announcement: preview → admin DM only; confirm → General + pin, once
+  calls.length = 0;
+  const pv = await announceOnboard(ctx, false);
+  assertEquals(pv.preview_sent_to, 1);
+  assert(!calls.some((c) => c.body.chat_id === GROUP), "preview never touches the group");
+  assert(btns(lastTo(calls, ADMIN)).some((b) => b.url?.includes("start=ob_announce")), "start deep link");
+  const an = await announceOnboard(ctx, true);
+  assert(an.announced, JSON.stringify(an));
+  assert(calls.some((c) => c.method === "pinChatMessage" && c.body.chat_id === GROUP));
+  assertEquals((await announceOnboard(ctx, true)).skipped, "already announced");
+  // source tracked when a member taps the link
+  const nm = user(7007, "Newbie");
+  await handleUpdate(ctx, dm(nm, "/start ob_announce"));
+  const [src] = await sql`select data from audit_log where action = 'onboard_link' order by id desc limit 1`;
+  assertEquals(src.data.src, "announce");
 
   await sql.end();
 });

@@ -45,6 +45,7 @@ export default function Job({ ref_, s }: { ref_: string; s: Session }) {
         <dt>Reference</dt><dd><code>{l.ref}</code> · posted {ago(l.posted_at)}</dd>
       </dl>
       {done && <Notice kind="ok">{done}</Notice>}
+      {done && l.kind !== "available" && <p className="small">📄 <b>(Optional) Upload your CV/Resume for better locum request approval chance.</b> <a href={`https://t.me/${BOT}?start=cv`}>Upload in Telegram</a> (PDF, Word or image, max 10 MB; shared only with posters you apply to).</p>}
       {err && <Notice kind="error">{err}</Notice>}
       {l.status === "open" && !done && (
         !s.me ? (apply ? <SignIn s={s} /> : <div className="actions"><button className="btn" onClick={() => setApply(true)}>{l.kind === "available" ? "📩 Contact this locum" : "✋ Apply"}</button>

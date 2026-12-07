@@ -90,3 +90,9 @@ curl "localhost:8787/dev/session?tg=<id>"                  # local session token
 - Auto: bots/spam declined; humans get role pick + tooth captcha; 3 strikes (R2/R4/R9) = ban; no answer in 24 h = declined (they can ask again).
 - `JOIN_DRY_RUN=false` turns join screening live independently of `INTAKE_DRY_RUN`.
 - Backlog (requests older than the bot): `python3 tools/join_backlog.py` (look) → `--apply`. Delete `jomlocum_admin.session` after.
+
+## Onboarding campaign (D-37) + CV (D-36)
+- Preview announcement to admins: `post announce_onboard` (q.sh). Post + pin in General (owner OK only): `post "announce_onboard&confirm=yes"`. Sent once (audit_log guard).
+- Funnel: `/stats` in bot DM → group_members, started_bot, members (onboarded), with_phone, with_cv, via_onboard_links.
+- CV: `/cv` in bot. Admin can pull any applicant CV from 📄 View CV. Erasure clears it (trigger t_cv_erase).
+- Deploy order: migration 0009 → functions bot/api/cron → merge to main (web via Pages).

@@ -33,7 +33,7 @@ Free for dentists, DSAs and clinics.
 • Post a job in one message`;
 
 export const PRIVACY_SHORT = `<b>Privacy notice / Notis privasi</b>
-We collect your Telegram ID, the profile details you give us and your posts to run this job service. Your phone number is shared only with a clinic or locum you accept. You can export or delete your data any time with /privacy.
+We collect your Telegram ID, the profile details you give us and your posts to run this job service. Your phone number is shared only with a clinic or locum you accept. A CV you upload is shared only with posters you apply to. You can export or delete your data any time with /privacy.
 Kami mengumpul ID Telegram, butiran profil yang anda berikan dan siaran anda untuk menjalankan perkhidmatan pekerjaan ini. Nombor telefon anda hanya dikongsi dengan klinik atau locum yang anda terima. Anda boleh eksport atau padam data anda pada bila-bila masa melalui /privacy.
 Full notice / Notis penuh: {privacy_url}`;
 
@@ -160,3 +160,31 @@ ${a("rules", "📌 Rules & How to Post")}
 export function movedNotice(to: string, label: string): string {
   return `🔒 <b>This topic is closed.</b>\n\nPlease use <a href="${to}">${label}</a>.`;
 }
+
+// D-36 CV / resume (optional)
+export const CV_PROMPT = `📄 <b>(Optional) Upload your CV/Resume for better locum request approval chance.</b>
+Send it here as a file: PDF, Word or image, max 10 MB. It is shared only with posters you apply to, and reused for your next applications.`;
+export const CV_SAVED = "📄 CV saved. Posters you apply to can view it. Send a new file any time to replace it, or use /cv to remove it.";
+export const CV_BAD = "Please send a PDF, Word (.doc/.docx), JPG or PNG file under 10 MB.";
+export const CV_PHOTO = "Please send your CV as a file (📎 → File) so it stays readable, not as a photo.";
+
+// D-37 onboarding campaign (HELD: sent only via cron ?job=announce_onboard&confirm=yes after owner OK)
+export const ONBOARD_ANNOUNCE = `📣 <b>Malaysia Dental Locum is now powered by JomLocum</b>
+
+Every job post here now becomes a standard card you can filter and apply to in one tap. Phone numbers are no longer shown publicly.
+
+<b>Do this once (1 minute)</b>
+1️⃣ Tap <b>▶️ Start JomLocum</b> below
+2️⃣ Choose your role and state
+3️⃣ Share your phone number (sent only to a clinic or locum you accept)
+4️⃣ (Optional) Upload your CV/Resume for a better locum request approval chance
+
+<b>Then</b>
+🦷 Dentists · 🧑‍⚕️ DSAs: job alerts by DM, apply with ✋ Apply
+🏥 Clinics: post in ✍️ or 💼, receive applicants privately
+🙋 Free to locum? Post your dates in 🙋 Available to Work
+
+━━━━━━━━━━
+📣 <b>Malaysia Dental Locum kini menggunakan JomLocum</b>
+Setiap iklan kerja kini dipaparkan sebagai kad standard yang mudah ditapis dan dimohon dengan satu tekan. Nombor telefon tidak lagi dipaparkan secara umum.
+<b>Buat sekali (1 minit):</b> tekan <b>▶️ Start JomLocum</b>, pilih peranan dan negeri, kongsi nombor telefon (hanya untuk klinik/locum yang anda terima), dan (pilihan) muat naik CV anda.`;

@@ -61,6 +61,7 @@ function Posted() {
                 <b>{a.name}</b>{a.verified && <span className="ok"> ✓ verified</span>} <Badge status={a.status} />
                 <p className="muted small">{[SEG[a.segment] ?? a.segment, a.specialty, a.years_experience != null && `${a.years_experience} yrs`, a.rating_count && `⭐ ${Number(a.rating_avg).toFixed(1)} (${a.rating_count})`].filter(Boolean).join(" · ")}</p>
                 {a.message && <p className="small">“{a.message}”</p>}
+                {a.has_cv && <button className="btn ghost small" onClick={() => act(async () => { await api(`/applications/${a.id}/cv`, { method: "POST" }); alert("CV sent to your Telegram chat with the bot."); })}>📄 Send CV to my Telegram</button>}
                 {a.phone && <p>📞 <a href={`tel:${a.phone}`}>{a.phone}</a> · <a href={`https://wa.me/${a.phone.replace(/\D/g, "")}`}>WhatsApp</a></p>}
               </div>
               {["applied", "shortlisted"].includes(a.status) && <div className="actions">

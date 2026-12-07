@@ -16,6 +16,7 @@ export type Profile = {
   phone: string | null; role: string | null; segment: string | null; apc_expiry: Date | null; onboarded_at: Date | null;
   banned_at: Date | null; erased_at: Date | null; verification_status: string; home_region_id: number | null; strikes: number;
   rating_avg: string | null; rating_count: number; specialty: string | null; years_experience: number | null; tg_username: string | null;
+  cv_file_id?: string | null; cv_file_name?: string | null;
 };
 
 // ───────── profiles ─────────
@@ -206,7 +207,7 @@ export async function applyToListing(ctx: Ctx, ref: string, applicant: Profile, 
     const r = await ctx.tg.send(Number(poster.tg_user_id),
       `📥 <b>New ${l.kind === "available" ? "clinic interest" : "applicant"} for ${ref}</b>\n\n${summary}${message ? `\n💬 ${esc(message)}` : ""}\n\nAccept to share contact details with each other.`,
       { reply_markup: kb([[{ text: "✅ Accept", data: `acc:${a.id}` }, { text: "❌ Decline", data: `dec:${a.id}` }],
-        [{ text: "📋 All applicants", url: `${ctx.env.WEB_URL}/#/my` }]]) });
+        [...(applicant.cv_file_id ? [{ text: "📄 View CV", data: `cv:${a.id}` }] : []), { text: "📋 All applicants", url: `${ctx.env.WEB_URL}/#/my` }]]) });
     delivered = !!r.ok;
     if (r.error_code === 403) await ctx.sql`update profiles set tg_started_bot = false where id = ${l.poster_id}`;
   }
@@ -226,6 +227,20 @@ export async function applyToListing(ctx: Ctx, ref: string, applicant: Profile, 
   return { id: a.id, delivered };
 }
 
+// ───────── CV (D-36) ─────────
+export const CV_MIME = ["application/pdf", "application/msword", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "image/jpeg", "image/png"];
+export const CV_MAX_BYTES = 10 * 1024 * 1024;
+
+/** Send an applicant's CV to the poster of that listing (or an admin). Only the poster/admin can request it. */
+export async function sendCv(ctx: Ctx, appId: string, actor: Profile, isAdmin = false): Promise<void> {
+  const [a] = await ctx.sql`select l.ref, l.poster_id, pr.cv_file_id, pr.display_name from applications a
+      join listings l on l.id = a.listing_id join profiles pr on pr.id = a.applicant_id where a.id = ${appId}`;
+  if (!a || (a.poster_id !== actor.id && !isAdmin)) throw Object.assign(new Error("Not your listing."), { code: "P0001" });
+  if (!a.cv_file_id) throw Object.assign(new Error("This applicant has not uploaded a CV."), { code: "P0001" });
+  const r = await ctx.tg.doc(Number(actor.tg_user_id), a.cv_file_id, `📄 CV · ${esc(a.display_name ?? "Applicant")} · applicant for <b>${a.ref}</b>\nConfidential: use only to assess this application.`);
+  if (!r.ok) throw Object.assign(new Error(`Start @${ctx.env.TG_BOT_USERNAME} in Telegram to receive CVs.`), { code: "P0001" });
+}
+
 export function applicantSummary(p: Partial<Profile>): string {
   const seg: Record<string, string> = { gdp: "Dentist (GDP)", specialist: "Dental specialist", locum_dsa: "Dental surgery assistant",
     clinic_provider: "Clinic owner", clinic_manager: "Clinic manager" };
@@ -233,6 +248,7 @@ export function applicantSummary(p: Partial<Profile>): string {
   if (p.segment) lines.push(`🎓 ${seg[p.segment] ?? p.segment}${p.specialty ? ` · ${esc(p.specialty)}` : ""}`);
   if (p.years_experience != null) lines.push(`🗓 ${p.years_experience} years experience`);
   if (p.rating_count) lines.push(`⭐ ${Number(p.rating_avg).toFixed(1)} (${p.rating_count} reviews)`);
+  if (p.cv_file_id) lines.push("📄 CV attached");
   return lines.join("\n");
 }
 

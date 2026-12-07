@@ -38,6 +38,9 @@ export class Tg {
       chat_id, message_id, text, parse_mode: "HTML", link_preview_options: { is_disabled: true }, ...extra,
     });
   }
+  doc(chat_id: number, document: string, caption: string, extra: Record<string, unknown> = {}) {
+    return this.call<{ message_id: number }>("sendDocument", { chat_id, document, caption, parse_mode: "HTML", ...extra });
+  }
   del(chat_id: number, message_id: number) { return this.call("deleteMessage", { chat_id, message_id }); }
   answer(callback_query_id: string, text?: string) { return this.call("answerCallbackQuery", { callback_query_id, text }); }
 }

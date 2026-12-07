@@ -12,6 +12,7 @@ run_psql -q -v ON_ERROR_STOP=1 -d $DB -f "$PWD/supabase/migrations/0005_backfill
 run_psql -q -v ON_ERROR_STOP=1 -d $DB -f "$PWD/supabase/migrations/0006_events_approval.sql" >/dev/null
 run_psql -q -v ON_ERROR_STOP=1 -d $DB -f "$PWD/supabase/migrations/0007_join_expiry.sql" >/dev/null
 run_psql -q -v ON_ERROR_STOP=1 -d $DB -f "$PWD/supabase/migrations/0008_apply_nudge.sql" >/dev/null
+run_psql -q -v ON_ERROR_STOP=1 -d $DB -f "$PWD/supabase/migrations/0009_cv.sql" >/dev/null
 run_psql -q -v ON_ERROR_STOP=1 -d $DB -f "$PWD/supabase/seed/seed.sql" >/dev/null
 run_psql -q -d postgres -c "alter user $PGU password '${PGPASSWORD:-postgres}'" >/dev/null
 TEST_DB=jl_test PSQL=run_psql bash -c "$(declare -f run_psql); PGU=$PGU; $(sed -n '/^DB=/,$p' scripts/test_sql.sh)"

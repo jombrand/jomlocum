@@ -7,7 +7,7 @@ import { missingFields, toSen, type Extracted } from "../_shared/extract.ts";
 import { NOTICE_VERSION } from "../_shared/copy.ts";
 import {
   type Ctx, type Profile, upsertTgProfile, profileByTg, recordConsent, hasConsent, createListing, publishListing,
-  setListingStatus, applyToListing, decideApplication, logModeration, findDuplicate, audit, syncCard, cardRow,
+  setListingStatus, applyToListing, decideApplication, sendCv, logModeration, findDuplicate, audit, syncCard, cardRow,
 } from "../_shared/service.ts";
 
 // deno-lint-ignore no-explicit-any
@@ -161,6 +161,7 @@ async function route(ctx: Ctx, req: Request, m: string, path: string, q: URLSear
         coalesce((select json_agg(json_build_object('id', a.id, 'status', a.status, 'message', a.message, 'created_at', a.created_at,
             'name', pr.display_name, 'segment', pr.segment, 'verified', pr.verification_status = 'verified', 'rating_avg', pr.rating_avg,
             'rating_count', pr.rating_count, 'years_experience', pr.years_experience, 'specialty', pr.specialty,
+            'has_cv', pr.cv_file_id is not null,
             'phone', case when a.status in ('accepted','completed') then pr.phone end,
             'reviewed', exists (select 1 from reviews r where r.application_id = a.id and r.rater_id = ${p.id}))
           order by a.created_at) from applications a join profiles pr on pr.id = a.applicant_id where a.listing_id = l.id), '[]') applicants,
@@ -218,6 +219,11 @@ async function route(ctx: Ctx, req: Request, m: string, path: string, q: URLSear
     if (!p.phone) throw new HttpError(400, "Please add your phone number in your profile first.");
     const a = await applyToListing(ctx, seg[1], p, typeof b.message === "string" ? b.message.slice(0, 500) : undefined);
     return { id: a.id, status: "applied" };
+  }
+  if (m === "POST" && seg[0] === "applications" && seg[2] === "cv") {   // D-36: CV is delivered to the poster's Telegram, never served over the web
+    const p = await me(ctx, req);
+    await sendCv(ctx, seg[1], p, isAdmin(ctx, p));
+    return { sent: true };
   }
   if (m === "PATCH" && seg[0] === "applications" && seg.length === 2) {
     const p = await me(ctx, req);
