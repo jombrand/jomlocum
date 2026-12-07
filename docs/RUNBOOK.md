@@ -77,3 +77,10 @@ DB_URL=postgres://postgres:postgres@localhost:5432/jl_e2e deno run -A supabase/f
 cd web && VITE_API_URL=http://localhost:8787/api npm run dev                                     # :5173
 curl "localhost:8787/dev/session?tg=<id>"                  # local session token → localStorage jl_token
 ```
+
+## Backfill move (D-32)
+1. `deno run -A tools/backfill_moves.ts data/result.json --today YYYY-MM-DD` → `data/backfill_moves.sql` (ids only) → run it on prod (table `backfill_actions`).
+2. pg_cron `jl-backfill` (every minute) runs `fn_call_cron('backfill_move&deletes=0')`: the bot forwards ≤20 open listings/min into their topics.
+3. Bots can't delete posts older than 48 h. When forwards are done, export all ids from `backfill_actions` (forwarded originals + deletes) to `delete_ids.txt`
+   and the owner runs `python3 tools/admin_delete.py delete_ids.txt` on their own computer (their admin account, Telethon). Then delete `jomlocum_admin.session`.
+4. `select cron.unschedule('jl-backfill')`.

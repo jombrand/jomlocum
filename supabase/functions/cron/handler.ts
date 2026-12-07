@@ -46,7 +46,7 @@ export async function handleCron(ctx: Ctx, req: Request) {
   if (req.headers.get("x-cron-secret") !== ctx.env.CRON_SECRET) return new Response("forbidden", { status: 403 });
   const job = new URL(req.url).searchParams.get("job") ?? "tick";
   if (job === "selftest") return json(await runSelftest(ctx));
-  if (job === "backfill_move") return json(await runBackfillMove(ctx));
+  if (job === "backfill_move") return json(await runBackfillMove(ctx, 20, new URL(req.url).searchParams.get("deletes") !== "0"));
   if (job === "setup") {
     const q = new URL(req.url).searchParams;
     const base = (Deno.env.get("SUPABASE_URL") ?? "").replace(/\/$/, "");
