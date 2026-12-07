@@ -15,7 +15,7 @@ Context + decisions: `docs/DECISIONS.md` (supersedes `docs/HANDOVER-v1.md` where
 - `country_code` on every geo/actor row (MY active; SG/ID/BN seeded inactive).
 - Roles: dentist · dsa · clinic · supplier. Segments: dental_student, gap_ndop, gdp, specialist, locum_dsa, clinic_provider, clinic_manager, supplier, event_organiser.
 - Suppliers can't post job listings or join clinics. Students/GAP can't be offered as practising dentists. Dentist applications/availability need APC covering the dates (DB triggers).
-- Telegram topics: 📌 Rules · ✍️ Post Locum Job Listings (open) · 💼 Post Hiring Ads (Dental) (open) · 🦷 Find Dentist Locum Jobs · 🧑‍⚕️ Find DSA Locum Jobs · 🙋 View Locum Listings (A cards) · 📋 View Hiring Listings (P cards) · 📅 Dental Events. Open topics = posting; others bot-only.
+- Telegram topics (D-29): open → ✍️ Post Locum Job Listings · 💼 Post Hiring Ads · 🙋 Available to Work (Promote Yourself) · 🛍 Suppliers New Catalog & Promos (admin approval). Bot-only → 📌 Rules · 📰 Locum & Vacancies (V+P mirror) · 🦷 Find Dentist Locum Jobs · 🧑‍⚕️ Find DSA Locum Jobs · 📋 View Hiring Listings · 📅 Dental Events. Templates pinned in open topics.
 
 ## Stack (lean, no server)
 ```
@@ -54,7 +54,7 @@ eval/                               intake_eval.jsonl (REDACTED or synthetic onl
 - Run Python with `python3 -I`.
 
 ## Testing
-- `./scripts/test_all.sh` = SQL rules (19) + unit (17) + e2e (full bot/api/cron flow). Must pass before deploy.
+- `./scripts/test_all.sh` = SQL rules (19) + unit (19) + backfill (1) + e2e (full bot/api/cron flow). Must pass before deploy.
 - Intake eval ≥90% field accuracy (`deno run -A tools/run_eval.ts`) on the real redacted set before `INTAKE_DRY_RUN=false`.
 
 ## Placeholders (replace when known)

@@ -32,10 +32,10 @@ export const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;")
 const HEAD: Record<string, string> = {
   "locum_vacancy:dentist": "🦷 DENTIST LOCUM",
   "locum_vacancy:dsa": "🧑‍⚕️ DSA LOCUM",
-  "permanent:dentist": "💼 HIRING · DENTIST",
-  "permanent:dsa": "💼 HIRING · DSA",
-  "available:dentist": "🙋 DENTIST AVAILABLE",
-  "available:dsa": "🙋 DSA AVAILABLE",
+  "permanent:dentist": "💼 HIRING DENTIST",
+  "permanent:dsa": "💼 HIRING DSA",
+  "available:dentist": "🙋 AVAILABLE TO WORK · DENTIST",
+  "available:dsa": "🙋 AVAILABLE TO WORK · DSA",
 };
 const STATUS: Record<string, string> = {
   open: "🟢 OPEN", filled: "🔴 FILLED", expired: "⚫ EXPIRED", cancelled: "⚪ CANCELLED",

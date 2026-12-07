@@ -57,23 +57,67 @@ export const SEGMENTS = [
 
 export const PINNED_RULES = `<b>📌 How this group works</b>
 
-<b>Looking for a locum or staff?</b>
-Locum jobs (or "I'm available"): post in <b>✍️ Post Locum Job Listings</b>. Permanent / part-time staff: post in <b>💼 Post Hiring Ads (Dental)</b>. Any format. Include: role, date and time, area, rate (a number), clinic name, contact name.
-Our bot turns it into a standard card in the right topic within seconds. If something is missing, the bot asks you.
+<b>Clinics / employers</b>
+• Locum openings → <b>✍️ Post Locum Job Listings</b>
+• Permanent / part-time jobs → <b>💼 Post Hiring Ads</b>
+Copy the pinned template in each topic, fill it in, send. The bot turns it into a standard card within seconds and asks you if anything is missing.
 
-<b>Need a locum fast?</b>
-Browse 🙋 View Locum Listings: dentists and DSAs who are available, with APC status.
+<b>Dentists &amp; DSAs</b>
+• Find locum jobs → 🦷 Find Dentist Locum Jobs · 🧑‍⚕️ Find DSA Locum Jobs
+• Permanent / part-time jobs → 📋 View Hiring Listings
+• Everything in one feed → 📰 Locum &amp; Vacancies
+• Free for a locum? → <b>🙋 Available to Work (Promote Yourself)</b>
+Tap ✋ Apply on any card. The clinic gets your profile and shares contact details when they accept. Turn on 🔔 Job Alerts in the bot to get matching jobs by DM.
 
-<b>Looking for jobs?</b>
-Browse 🦷 Find Dentist Locum Jobs, 🧑‍⚕️ Find DSA Locum Jobs and 📋 View Hiring Listings, or open the bot → 🔎 Find Jobs. Turn on 🔔 Job Alerts to get matching jobs by DM.
-Tap ✋ Apply on any card. The clinic gets your profile and shares contact details when they accept.
+<b>Suppliers &amp; partners</b>
+New catalogues and promos → <b>🛍 Suppliers New Catalog &amp; Promos</b> (admin approves before it appears).
+Courses, CPD and events → 📅 Dental Events (submit with /event in the bot).
 
 <b>Rules</b>
-1. Dental jobs only. No GP, pharmacy or aesthetics posts.
-2. No ads, links, promotions or investment posts. Suppliers and event organisers: use /event or contact the admin.
+1. Dental only. No GP, pharmacy or aesthetics posts.
+2. No spam, links or promotions outside 🛍 Suppliers. No investment or crypto posts.
 3. No patient details or IC numbers.
 4. No requirements based on race, religion, gender or marital status. Language requirements are fine.
-5. Rate must include a number. The amount is your choice.
+5. Rate or salary must include a number. The amount is your choice.
 6. Be respectful. Repeated breaks = removal.
 
 Free for everyone. Web app: {web_url}`;
+
+/** Copy-paste templates pinned in each posting topic (D-29). <pre> = tap-to-copy in Telegram. Parsed by extract.ts. */
+export const TEMPLATES = {
+  intake: { title: "✍️ <b>Post a locum opening</b> — tap the box to copy, fill in, send here.", body:
+`LOCUM NEEDED
+Role: Dentist / DSA (keep one)
+Clinic: 
+Area: (town, state)
+Date: (e.g. 19/12/2026, 20/12/2026)
+Time: (e.g. 9am-6pm)
+Rate: RM__/hr or __% (whichever is higher)
+Contact person: 
+Requirements: (optional)` },
+  hiring_post: { title: "💼 <b>Post a job opening</b> — tap the box to copy, fill in, send here.", body:
+`HIRING
+Role: Dentist / DSA (keep one)
+Type: Full-time / Part-time (keep one)
+Clinic: 
+Area: (town, state)
+Salary: RM____/month
+Contact person: 
+Requirements: (optional)` },
+  locums: { title: "🙋 <b>Tell clinics you're free</b> — tap the box to copy, fill in, send here.", body:
+`AVAILABLE FOR LOCUM
+Role: Dentist / DSA (keep one)
+Name: Dr / Cik ____
+Area: (towns, state)
+Date: (e.g. 19/12/2026, 20/12/2026)
+Time: (e.g. full day)
+Rate: RM__/hr
+APC valid until: (dentists)` },
+  promos: { title: "🛍 <b>Share a catalogue or promo</b> — tap the box to copy, fill in, send here (photo + caption OK). An admin approves it before it appears.", body:
+`PROMO
+Company: 
+Offer / product: 
+Price or discount: 
+Valid until: 
+How to order: (link, WhatsApp or contact)` },
+} as const;

@@ -9,6 +9,7 @@ import {
 } from "../_shared/service.ts";
 import { handleIntake, askNextField, applyFix, guardGroupMessage } from "./intake.ts";
 import { onJoinRequest, onJoinCallback } from "./join.ts";
+import { onPromoMessage, decidePromo } from "./promo.ts";
 
 // deno-lint-ignore no-explicit-any
 type Any = any;
@@ -39,6 +40,11 @@ export async function handleUpdate(ctx: Ctx, u: Any): Promise<void> {
 
 // ───────── group ─────────
 async function onGroupMessage(ctx: Ctx, msg: Any, edited: boolean) {
+  // learn topic names (Bot API cannot list topics) → setup adopts / closes legacy topics
+  const tc = msg.forum_topic_created ?? msg.reply_to_message?.forum_topic_created ?? msg.forum_topic_edited;
+  const tid = msg.forum_topic_created ? msg.message_thread_id : msg.message_thread_id;
+  if (tc?.name && tid) await ctx.sql`insert into tg_topic_seen (thread_id, name) values (${tid}, ${tc.name})
+      on conflict (thread_id) do update set name = excluded.name, seen_at = now()`;
   const isService = msg.new_chat_members || msg.left_chat_member || msg.new_chat_title || msg.pinned_message || msg.forum_topic_created;
   if (isService) {
     if (!ctx.env.INTAKE_DRY_RUN && !msg.pinned_message) await ctx.tg.del(ctx.env.TG_GROUP_ID, msg.message_id);
@@ -47,9 +53,11 @@ async function onGroupMessage(ctx: Ctx, msg: Any, edited: boolean) {
   if (msg.sender_chat?.id === ctx.env.TG_GROUP_ID || ctx.env.TG_ADMIN_IDS.includes(msg.from.id)) return; // admins
   if (msg.from.is_bot) return;
   if (edited) return;
-  const open = await ctx.sql`select key, thread_id from tg_topics where key in ('intake', 'hiring_post')`;
+  // D-29 member-open topics: intake (locum) · hiring_post · locums (Available to Work) · promos (admin approval)
+  const open = await ctx.sql`select key, thread_id from tg_topics where key in ('intake', 'hiring_post', 'locums', 'promos')`;
   const hit = open.find((t) => Number(t.thread_id) === Number(msg.message_thread_id));
-  if (hit) return await handleIntake(ctx, msg, hit.key === "hiring_post" ? { kindHint: "permanent" } : {});
+  if (hit?.key === "promos") return await onPromoMessage(ctx, msg);
+  if (hit) return await handleIntake(ctx, msg, hit.key === "hiring_post" ? { kindHint: "permanent" } : hit.key === "locums" ? { kindHint: "available" } : {});
   return await guardGroupMessage(ctx, msg);
 }
 
@@ -409,6 +417,10 @@ async function onAdminCallback(ctx: Ctx, cq: Any, parts: string[]) {
     if (p?.tg_started_bot) await ctx.tg.send(Number(p.tg_user_id), `Your post ${id} was not published.\n${R_REPLY[code]}`);
     await audit(ctx, `admin:${tgId}`, "reject", "listing", id, { code });
     await ctx.tg.edit(chat, mid, `⛔ ${id} rejected (${code})`);
+  } else if (action === "pok" || action === "prej") {
+    const out = await decidePromo(ctx, tgId, id, action === "pok");
+    if (cq.message.photo) await ctx.tg.call("editMessageCaption", { chat_id: chat, message_id: mid, caption: out });
+    else await ctx.tg.edit(chat, mid, out);
   } else if (action === "eok" || action === "erej") {
     await ctx.sql`update events set status = ${action === "eok" ? "approved" : "rejected"}::event_status where id = ${id}`;
     if (action === "eok") { await syncEvent(ctx, id); await refreshCalendar(ctx); }

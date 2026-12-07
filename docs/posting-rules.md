@@ -2,17 +2,21 @@
 
 `supabase/functions/_shared/card.ts` must render these formats exactly (snapshot test in `tests/shared.test.ts`).
 
-## A. Topics
+## A. Topics (D-29)
 | Topic | Who posts | Content |
 |---|---|---|
 | 📌 Rules & How to Post | admin | pinned rules (`copy.ts PINNED_RULES`) |
-| ✍️ Post Locum Job Listings | **members** | any format → bot converts to a card, deletes the raw post |
+| 📰 Locum & Vacancies | bot | mirror of every V + P card (edited together) |
+| ✍️ Post Locum Job Listings | **members** | locum openings, any format or pinned template → V card; raw deleted |
 | 🦷 Find Dentist Locum Jobs | bot | V cards (dentist) |
 | 🧑‍⚕️ Find DSA Locum Jobs | bot | V cards (DSA) |
-| 🙋 View Locum Listings | bot | A cards (dentists / DSAs available for locum) |
-| 💼 Post Hiring Ads (Dental) | **members** | hiring ads in any format → bot converts to a P card, deletes the raw post |
-| 📋 View Hiring Listings | bot | P cards (permanent / part-time, both roles) |
-| 📅 Dental Events | bot | E cards + pinned "Upcoming events" calendar |
+| 🙋 Available to Work (Promote Yourself) | **members** | availability posts → A cards in the same topic |
+| 💼 Post Hiring Ads | **members** | permanent / part-time openings → P card; raw deleted |
+| 📋 View Hiring Listings | bot | P cards, header "💼 HIRING DENTIST/DSA" |
+| 🛍 Suppliers New Catalog & Promos | **members** (non-dentist/DSA) | admin approval → bot reposts as S-ref promo (links kept) |
+| 📅 Dental Events | bot | E cards + pinned calendar (legacy "Dental Courses & Events" closed) |
+
+Templates (tap-to-copy) pinned in each open topic: `copy.ts TEMPLATES`.
 
 ## B. What a post needs
 role · date(s) + time (locum) · state/area · **rate as a number** · clinic name · contact name.

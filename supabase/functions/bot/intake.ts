@@ -35,7 +35,7 @@ export async function strike(ctx: Ctx, p: Profile, reason: string) {
   }
 }
 
-export async function handleIntake(ctx: Ctx, msg: Msg, opts: { viaDm?: boolean; kindHint?: "permanent" } = {}) {
+export async function handleIntake(ctx: Ctx, msg: Msg, opts: { viaDm?: boolean; kindHint?: "permanent" | "available" } = {}) {
   const text: string = msg.text ?? msg.caption ?? "";
   const from = msg.from;
   const thread = msg.message_thread_id;
@@ -177,7 +177,7 @@ export async function guardGroupMessage(ctx: Ctx, msg: Msg) {
   const p = await upsertTgProfile(ctx, msg.from);
   if (code) await strike(ctx, p, code);
   if (p.tg_started_bot) {
-    await ctx.tg.send(Number(p.tg_user_id), code ? R_REPLY[code] : "Please post locum jobs in ✍️ Post Locum Job Listings, hiring ads in 💼 Post Hiring Ads (Dental), or send them to me here. Other topics are bot-only so members can browse easily.");
+    await ctx.tg.send(Number(p.tg_user_id), code ? R_REPLY[code] : "Please post locum jobs in ✍️ Post Locum Job Listings, hiring ads in 💼 Post Hiring Ads, your availability in 🙋 Available to Work, or send them to me here. Other topics are bot-only so members can browse easily.");
   }
 }
 

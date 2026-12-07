@@ -7,6 +7,8 @@ import type { Extracted } from "./extract.ts";
 import { type ModerationResult, sha256, type Classifier } from "./moderate.ts";
 import { cardKeyboard, renderCard, renderEvent, renderCalendar, topicKey, type CardListing, type CardEvent, fmtSlot, fmtRate, place, esc } from "./card.ts";
 
+// deno-lint-ignore no-explicit-any
+type Any = any;
 export interface Ctx { sql: Sql; tg: Tg; env: Env; classifier?: Classifier; now?: () => Date }
 
 export type Profile = {
@@ -135,7 +137,21 @@ export async function syncCard(ctx: Ctx, ref: string): Promise<void> {
       await ctx.sql`update listings set tg_message_id = ${res.result.message_id}, tg_thread_id = ${t?.thread_id ?? null} where id = ${l.id}`;
     } else return;
   }
+  await syncMirror(ctx, l, text, markup);
   await ctx.sql`update listings set card_synced_at = now() where id = ${l.id}`;
+}
+
+/** 📰 Locum & Vacancies: every locum vacancy + hiring card is mirrored there and edited together (D-29). */
+async function syncMirror(ctx: Ctx, l: Any, text: string, markup: unknown) {
+  if (!["locum_vacancy", "permanent"].includes(l.kind)) return;
+  const feed = await topic(ctx, "feed");
+  if (!feed) return;
+  const [m] = await ctx.sql`select message_id from listing_mirrors where listing_id = ${l.id} and thread_id = ${feed.thread_id}`;
+  if (m) await ctx.tg.edit(ctx.env.TG_GROUP_ID, Number(m.message_id), text, { reply_markup: markup });
+  else if (l.status === "open") {
+    const res = await ctx.tg.send(feed.chat_id ?? ctx.env.TG_GROUP_ID, text, { message_thread_id: feed.thread_id, reply_markup: markup });
+    if (res.ok && res.result) await ctx.sql`insert into listing_mirrors values (${l.id}, ${feed.thread_id}, ${res.result.message_id}) on conflict do nothing`;
+  }
 }
 
 export async function publishListing(ctx: Ctx, id: string): Promise<string> {

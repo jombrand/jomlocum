@@ -49,7 +49,10 @@ export async function handleCron(ctx: Ctx, req: Request) {
     const q = new URL(req.url).searchParams;
     const base = (Deno.env.get("SUPABASE_URL") ?? "").replace(/\/$/, "");
     return json(await runSetup(ctx.tg, ctx.sql, { phase: (q.get("phase") ?? "probe") as Phase, groupId: ctx.env.TG_GROUP_ID,
-      groupUsername: ctx.env.TG_GROUP_USERNAME, webhookUrl: `${base}/functions/v1/bot`, webhookSecret: ctx.env.TG_WEBHOOK_SECRET, webUrl: ctx.env.WEB_URL }));
+      groupUsername: ctx.env.TG_GROUP_USERNAME, webhookUrl: `${base}/functions/v1/bot`, webhookSecret: ctx.env.TG_WEBHOOK_SECRET, webUrl: ctx.env.WEB_URL,
+      existingTopics: Object.fromEntries([...q.entries()].filter(([k, v]) => k.startsWith("topic_") && /^\d+$/.test(v)).map(([k, v]) => [k.slice(6), Number(v)])),
+      skip: (q.get("skip") ?? "").split(",").filter(Boolean),
+      closeTopics: (q.get("close") ?? "").split(",").filter((x) => /^\d+$/.test(x)).map(Number) }));
   }
   return json(job === "daily" ? await runDaily(ctx) : await runTick(ctx));
 }

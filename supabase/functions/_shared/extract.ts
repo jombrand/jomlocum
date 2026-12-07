@@ -139,7 +139,7 @@ export function extractDates(text: string, ref: Date): string[] {
   if (/\b(today|hari ini|tdy)\b/.test(t)) push(refDay);
   if (/\b(tomorrow|tmr|tmrw|esok)\b/.test(t)) push(refDay + 86400e3);
   if (found.size === 0) {
-    const wd = /\b(?:this\s+|next\s+)?(sun|mon|tue|wed|thu|fri|sat)[a-z]*\b/g;
+    const wd = /\b(?:this\s+|next\s+)?(sun|mon|tue|wed|thu|fri|sat)(?:day|s|sday|nesday|rs|rsday|urday)?\b/g;   // not 'month', 'saturate'
     while ((m = wd.exec(t))) {
       const target = DAYS.indexOf(m[1]);
       let delta = (target - new Date(refDay).getUTCDay() + 7) % 7;
@@ -213,7 +213,7 @@ export function extractClinic(text: string): string | undefined {
 }
 
 export function extractContact(text: string): string | undefined {
-  const m = /(?:contact|pic|ask for|call|whatsapp|wa|text|pm|dm|reach)\s*(?:person)?\s*[:\-]?\s*((?:dr\.?|cik|puan|pn\.?|en\.?|encik|mr\.?|ms\.?|mrs\.?|mdm\.?)\s*[A-Za-z][A-Za-z'\-]+(?:\s[A-Z][A-Za-z'\-]+)?|[A-Z][a-z]+(?:\s[A-Z][a-z]+)?)/i.exec(text);
+  const m = /(?<![\d:])\b(?:contact|pic|ask for|call|whatsapp|wa|text|pm|dm|reach|name(?=[ \t]*:))\b[ \t]*(?:person|name)?[ \t]*[:\-]?[ \t]*\s*((?:dr\.?|cik|puan|pn\.?|en\.?|encik|mr\.?|ms\.?|mrs\.?|mdm\.?)[ \t]*[A-Za-z][A-Za-z'\-]+(?:[ \t][A-Z][A-Za-z'\-]+)?|[A-Z][a-z]+(?:[ \t][A-Z][a-z]+)?)/i.exec(text);
   if (!m) return undefined;
   const name = m[1].trim();
   if (/^(me|us|now|for|at|the|admin|whatsapp)$/i.test(name)) return undefined;
@@ -221,7 +221,8 @@ export function extractContact(text: string): string | undefined {
 }
 
 export function extract(text: string, ref = new Date()): Extracted {
-  const dates = extractDates(text, ref);
+  // APC / licence expiry lines are not work dates (template "APC valid until: …")
+  const dates = extractDates(text.replace(/^.*\b(apc|expir\w*|valid until|sah sehingga)\b.*$/gim, ""), ref);
   const time = extractTime(text);
   const place = findPlace(text);
   const kind = extractKind(text);

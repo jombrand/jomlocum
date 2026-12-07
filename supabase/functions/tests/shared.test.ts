@@ -212,3 +212,13 @@ Deno.test("hiring topic: kindHint defaults to permanent, explicit locum wins", a
   const b = await moderateListing("Need locum dentist Sat 12/12 9-6 Puchong RM40/hr Klinik Senyum Dr Lim", { now, kindHint: "permanent" });
   assertEquals(b.extracted.kind, "locum_vacancy");
 });
+
+Deno.test("pinned templates parse when filled (D-29)", async () => {
+  const now = new Date("2026-12-07T04:00:00Z");
+  const loc = await moderateListing("LOCUM NEEDED\nRole: Dentist\nClinic: Klinik Pergigian Senyum\nArea: Puchong, Selangor\nDate: 19/12/2026, 20/12/2026\nTime: 9am-6pm\nRate: RM40/hr or 40% (whichever is higher)\nContact person: Dr Lim\nRequirements: own loupes", { now });
+  assertEquals([loc.decision, loc.extracted.kind, loc.extracted.role_needed, loc.extracted.contact_name, loc.extracted.rate_amount_sen, loc.extracted.slots.length], ["approve", "locum_vacancy", "dentist", "Dr Lim", 4000, 2]);
+  const hir = await moderateListing("HIRING\nRole: DSA\nType: Full-time\nClinic: Klinik Gigi Ceria\nArea: Shah Alam, Selangor\nSalary: RM1,800/month\nContact person: Cik Ani", { now });
+  assertEquals([hir.extracted.kind, hir.extracted.role_needed, hir.extracted.rate_amount_sen, hir.extracted.rate_unit, hir.extracted.slots.length], ["permanent", "dsa", 180000, "month", 0]);
+  const av = await moderateListing("AVAILABLE FOR LOCUM\nRole: Dentist\nName: Dr Aina\nArea: Petaling Jaya, Selangor\nDate: 20/12/2026\nTime: full day\nRate: RM45/hr\nAPC valid until: 31/12/2027", { now });
+  assertEquals([av.extracted.kind, av.extracted.contact_name, av.extracted.slots.map((s) => s.date)], ["available", "Dr Aina", ["2026-12-20"]]);
+});

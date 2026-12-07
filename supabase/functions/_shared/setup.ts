@@ -5,23 +5,30 @@
 //   group  + topics create/rename/open/close, General closed+hidden, member permissions, pinned rules  (VISIBLE to members)
 import type { Sql } from "./db.ts";
 import type { Tg } from "./tg.ts";
-import { PINNED_RULES } from "./copy.ts";
+import { PINNED_RULES, TEMPLATES } from "./copy.ts";
 
+// D-29 (owner, 7 Dec 2026). open = members may post; aliases = legacy names to adopt instead of creating a duplicate.
 export const TOPICS = [
-  { key: "rules", name: "📌 Rules & How to Post", color: 16766590, closed: true },
-  { key: "intake", name: "✍️ Post Locum Job Listings", color: 9367192, closed: false },
-  { key: "dentist", name: "🦷 Find Dentist Locum Jobs", color: 7322096, closed: true },
-  { key: "dsa", name: "🧑‍⚕️ Find DSA Locum Jobs", color: 13338331, closed: true },
-  { key: "locums", name: "🙋 View Locum Listings", color: 7322096, closed: true },
-  { key: "hiring_post", name: "💼 Post Hiring Ads (Dental)", color: 16749490, closed: false },
-  { key: "hiring", name: "📋 View Hiring Listings", color: 16749490, closed: true },
-  { key: "events", name: "📅 Dental Events", color: 16478047, closed: true },
+  { key: "rules", name: "📌 Rules & How to Post", color: 16766590, closed: true, aliases: ["rules"] },
+  { key: "feed", name: "📰 Locum & Vacancies", color: 7322096, closed: true, aliases: ["locum & vacancies", "locum and vacancies", "locum & vacancy", "locums & vacancies"] },
+  { key: "intake", name: "✍️ Post Locum Job Listings", color: 9367192, closed: false, aliases: ["post locum job listings", "post your listing"] },
+  { key: "dentist", name: "🦷 Find Dentist Locum Jobs", color: 7322096, closed: true, aliases: ["find dentist locum jobs", "dentist locum"] },
+  { key: "dsa", name: "🧑‍⚕️ Find DSA Locum Jobs", color: 13338331, closed: true, aliases: ["find dsa locum jobs", "dsa locum"] },
+  { key: "locums", name: "🙋 Available to Work (Promote Yourself)", color: 7322096, closed: false, aliases: ["available to work", "view locum listings"] },
+  { key: "hiring_post", name: "💼 Post Hiring Ads", color: 16749490, closed: false, aliases: ["post hiring ads", "post hiring ads (dental)"] },
+  { key: "hiring", name: "📋 View Hiring Listings", color: 16749490, closed: true, aliases: ["view hiring listings", "hiring ads"] },
+  { key: "promos", name: "🛍 Suppliers New Catalog & Promos", color: 16478047, closed: false, aliases: ["suppliers new catalog & promos", "suppliers new catalog and promos"] },
+  { key: "events", name: "📅 Dental Events", color: 16478047, closed: true, aliases: ["dental events", "upcoming dental events"] },
 ];
+/** Legacy topics to close (merged elsewhere). */
+export const CLOSE_LEGACY = [/dental courses/i];
+export const norm = (n: string) => n.normalize("NFKD").replace(/[^\p{L}\p{N}&() ]/gu, "").replace(/\s+/g, " ").trim().toLowerCase();
+
 const NEED = ["can_delete_messages", "can_restrict_members", "can_invite_users", "can_pin_messages", "can_manage_topics"];
 
 export type Phase = "probe" | "bot" | "group";
 export interface SetupOpts { phase: Phase; groupId?: number; groupUsername: string; webhookUrl: string; webhookSecret: string; webUrl: string;
-  existingTopics?: Record<string, number> }
+  existingTopics?: Record<string, number>; closeTopics?: number[]; skip?: string[] }
 
 // deno-lint-ignore no-explicit-any
 type Any = any;
@@ -71,8 +78,17 @@ export async function runSetup(tg: Tg, sql: Sql, o: SetupOpts) {
   // ── group phase: visible to members
   if (out.missing_rights.length || !out.group.is_forum) { log.push("✖ group phase skipped: fix the ⚠ items first"); return out; }
   const existing = new Map((await sql`select key, thread_id from tg_topics`).map((t) => [t.key as string, Number(t.thread_id)]));
-  for (const [k, v] of Object.entries(o.existingTopics ?? {})) if (!existing.has(k)) existing.set(k, v);
+  for (const [k, v] of Object.entries(o.existingTopics ?? {})) existing.set(k, v);
+  // adopt legacy topics learnt from traffic (Bot API cannot list topics) instead of creating duplicates
+  const seen = await sql`select thread_id, name from tg_topic_seen`;
+  const taken = new Set(existing.values());
   for (const t of TOPICS) {
+    if (existing.has(t.key)) continue;
+    const hit = seen.find((x) => !taken.has(Number(x.thread_id)) && t.aliases.includes(norm(String(x.name))));
+    if (hit) { existing.set(t.key, Number(hit.thread_id)); taken.add(Number(hit.thread_id)); log.push(`✔ adopted existing "${hit.name}" as ${t.name}`); }
+  }
+  for (const t of TOPICS) {
+    if (o.skip?.includes(t.key) && !existing.has(t.key)) { log.push(`· held back ${t.name} (skip)`); continue; }
     let id = existing.get(t.key);
     if (!id) {
       const res = await tg.call<{ message_thread_id: number }>("createForumTopic", { chat_id: gid, name: t.name, icon_color: t.color });
@@ -85,6 +101,13 @@ export async function runSetup(tg: Tg, sql: Sql, o: SetupOpts) {
               on conflict (key) do update set thread_id = excluded.thread_id, name = excluded.name, chat_id = excluded.chat_id`;
     await tg.call(t.closed ? "closeForumTopic" : "reopenForumTopic", { chat_id: gid, message_thread_id: id });
   }
+  const ours = new Set((await sql`select thread_id from tg_topics`).map((t) => Number(t.thread_id)));
+  for (const x of seen) {
+    if (ours.has(Number(x.thread_id)) || !CLOSE_LEGACY.some((r) => r.test(String(x.name)))) continue;
+    await tg.call("closeForumTopic", { chat_id: gid, message_thread_id: Number(x.thread_id) });
+    log.push(`✔ closed legacy "${x.name}" (merged into 📅 Dental Events)`);
+  }
+  for (const id of o.closeTopics ?? []) { await tg.call("closeForumTopic", { chat_id: gid, message_thread_id: id }); log.push(`✔ closed topic ${id}`); }
   await tg.call("closeGeneralForumTopic", { chat_id: gid });
   await tg.call("hideGeneralForumTopic", { chat_id: gid });
   log.push("✔ General topic closed + hidden");
@@ -94,13 +117,23 @@ export async function runSetup(tg: Tg, sql: Sql, o: SetupOpts) {
     can_add_web_page_previews: false, can_change_info: false, can_invite_users: false, can_pin_messages: false, can_manage_topics: false } });
   log.push("✔ member permissions: text + photos only");
   const tid = async (k: string) => Number((await sql`select thread_id from tg_topics where key = ${k}`)[0].thread_id);
+  // pins are idempotent: edit our earlier pinned message (app_kv pin:<key>) instead of pinning a new one
   const pin = async (k: string, text: string) => {
+    const [prev] = await sql`select value from app_kv where key = ${"pin:" + k}`;
+    if (!prev) await tg.call("unpinAllForumTopicMessages", { chat_id: gid, message_thread_id: await tid(k) });   // our topics: clear pins from older setup runs
+    if (prev) {
+      const e = await tg.edit(gid, Number(prev.value.message_id), text);
+      if (e.ok || /not modified/i.test(e.description ?? "")) return;
+    }
     const m = await tg.send(gid, text, { message_thread_id: await tid(k) });
-    if (m.ok) await tg.call("pinChatMessage", { chat_id: gid, message_id: m.result!.message_id, disable_notification: true });
+    if (!m.ok) { log.push(`✖ pin ${k}: ${m.description}`); return; }
+    await tg.call("pinChatMessage", { chat_id: gid, message_id: m.result!.message_id, disable_notification: true });
+    await sql`insert into app_kv values (${"pin:" + k}, ${sql.json({ message_id: m.result!.message_id })}) on conflict (key) do update set value = excluded.value`;
   };
+  const esc = (x: string) => x.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   await pin("rules", PINNED_RULES.replace("{web_url}", o.webUrl));
-  await pin("intake", "✍️ <b>Post your locum job here in any format.</b>\nInclude role, date and time, area, rate (a number), clinic and contact name. The bot turns it into a standard card in the right topic. Phone numbers are removed — applicants reach you through the bot.");
-  await pin("hiring_post", "💼 <b>Post your permanent / part-time dental hiring ad here in any format.</b>\nInclude role (dentist or DSA), area, salary (a number), clinic and contact name. The bot turns it into a standard card in 📋 View Hiring Listings. Phone numbers are removed — applicants reach you through the bot.");
+  const have = new Set((await sql`select key from tg_topics`).map((t) => t.key as string));
+  for (const [k, t] of Object.entries(TEMPLATES)) if (have.has(k)) await pin(k, `${t.title}\n\n<pre>${esc(t.body)}</pre>`);
   log.push("✔ rules + how-to pinned");
   out.ok = true;
   return out;
