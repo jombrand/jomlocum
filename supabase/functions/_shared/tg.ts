@@ -19,7 +19,7 @@ export class Tg {
       });
       const j = await res.json() as TgResult<T> & { parameters?: { retry_after?: number } };
       if (j.error_code === 429 && attempt < 2) {
-        await new Promise((r) => setTimeout(r, Math.min(5, j.parameters?.retry_after ?? 1) * 1000));
+        await new Promise((r) => setTimeout(r, Math.min(20, j.parameters?.retry_after ?? 1) * 1000));
         continue;
       }
       if (!j.ok) console.warn(`tg ${method} failed: ${j.error_code} ${j.description}`);

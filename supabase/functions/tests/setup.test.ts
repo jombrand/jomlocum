@@ -12,11 +12,13 @@ Deno.test({ name: "setup group phase: General directory + legacy moved notice, i
   await sql`delete from tg_topics`; await sql`delete from app_kv where key like 'pin:%'`; await sql`delete from tg_topic_seen`;
   await sql`insert into tg_topic_seen (thread_id, name) values (444, 'Locum & Vacancies'), (486, 'Dental Courses & Events')`;
   const calls: { method: string; body: any }[] = [];
-  let mid = 100, tid = 900;
+  let mid = 100, tid = 900, flood = false;
   const f = (async (url: string, init: RequestInit) => {
     const method = String(url).split("/").pop()!;
     const body = init?.body ? JSON.parse(String(init.body)) : {};
     calls.push({ method, body });
+    if (flood && method === "editMessageText")
+      return new Response(JSON.stringify({ ok: false, error_code: 429, description: "Too Many Requests: retry after 0", parameters: { retry_after: 0 } }));
     const R: Record<string, unknown> = {
       getMe: { id: 7, username: "JomLocumBot", can_read_all_group_messages: true },
       getChat: { id: GID, title: "MDL", username: "malaysiadental", is_forum: true, join_by_request: true },
@@ -58,6 +60,12 @@ Deno.test({ name: "setup group phase: General directory + legacy moved notice, i
   calls.length = 0;
   await runSetup(new Tg("1:T", f, 0), sql as never, opts);
   assertEquals(calls.filter((c) => c.method === "sendMessage").length, 0);
+  // rate-limited edits must NOT post duplicate pins (go-live incident 7 Dec: ✍️ got a 2nd template)
+  flood = true; calls.length = 0;
+  const r3 = await runSetup(new Tg("1:T", f, 0), sql as never, opts);
+  assertEquals(calls.filter((c) => c.method === "sendMessage").length, 0, "no duplicate pins on 429");
+  assert((r3.log as string[]).some((l) => l.includes("✖ pin") && l.includes("Too Many")));
+  flood = false;
   await sql`delete from tg_topics`; await sql`delete from app_kv where key like 'pin:%'`; await sql`delete from tg_topic_seen`;
   await sql.end();
 });

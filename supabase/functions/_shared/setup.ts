@@ -150,6 +150,8 @@ export async function runSetup(tg: Tg, sql: Sql, o: SetupOpts) {
     if (prev) {
       const e = await tg.edit(gid, Number(prev.value.message_id), text);
       if (e.ok || /not modified/i.test(e.description ?? "")) return;
+      // only replace the pin when our old message is really gone; any other failure (rate limit…) → keep it, no duplicate pin
+      if (!/not found|MESSAGE_ID_INVALID|can't be edited/i.test(e.description ?? "")) { log.push(`✖ pin ${k}: ${e.description}`); return; }
     }
     const m = await tg.send(gid, text, where === "general" ? {} : { message_thread_id: where });
     if (!m.ok) { log.push(`✖ pin ${k}: ${m.description}`); return; }
