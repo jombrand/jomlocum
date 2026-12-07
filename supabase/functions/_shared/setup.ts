@@ -12,11 +12,11 @@ export const TOPICS = [
   { key: "rules", name: "📌 Rules & How to Post", color: 16766590, closed: true, aliases: ["rules"] },
   { key: "feed", name: "📰 Locum & Vacancies", color: 7322096, closed: true, aliases: ["locum & vacancies", "locum and vacancies", "locum & vacancy", "locums & vacancies"] },
   { key: "intake", name: "✍️ Post Locum Job Listings", color: 9367192, closed: false, aliases: ["post locum job listings", "post your listing"] },
-  { key: "dentist", name: "🦷 Find Dentist Locum Jobs", color: 7322096, closed: true, aliases: ["find dentist locum jobs", "dentist locum"] },
-  { key: "dsa", name: "🧑‍⚕️ Find DSA Locum Jobs", color: 13338331, closed: true, aliases: ["find dsa locum jobs", "dsa locum"] },
+  { key: "dentist", name: "🦷 Find Dentist Locum Jobs", color: 7322096, closed: false, aliases: ["find dentist locum jobs", "dentist locum"] },
+  { key: "dsa", name: "🧑‍⚕️ Find DSA Locum Jobs", color: 13338331, closed: false, aliases: ["find dsa locum jobs", "dsa locum"] },
   { key: "locums", name: "🙋 Available to Work (Promote Yourself)", color: 7322096, closed: false, aliases: ["available to work", "view locum listings"] },
   { key: "hiring_post", name: "💼 Post Hiring Ads", color: 16749490, closed: false, aliases: ["post hiring ads", "post hiring ads (dental)"] },
-  { key: "hiring", name: "📋 View Hiring Listings", color: 16749490, closed: true, aliases: ["view hiring listings", "hiring ads"] },
+  { key: "hiring", name: "📋 View Hiring Listings", color: 16749490, closed: false, aliases: ["view hiring listings", "hiring ads"] },
   { key: "promos", name: "🛍 Suppliers New Catalog & Promos", color: 16478047, closed: false, aliases: ["suppliers new catalog & promos", "suppliers new catalog and promos"] },
   { key: "events", name: "📅 Dental Events", color: 16478047, closed: true, aliases: ["dental events", "upcoming dental events"] },
 ];
@@ -28,7 +28,7 @@ const NEED = ["can_delete_messages", "can_restrict_members", "can_invite_users",
 
 export type Phase = "probe" | "bot" | "group";
 export interface SetupOpts { phase: Phase; groupId?: number; groupUsername: string; webhookUrl: string; webhookSecret: string; webUrl: string;
-  existingTopics?: Record<string, number>; closeTopics?: number[]; skip?: string[] }
+  existingTopics?: Record<string, number>; closeTopics?: { id: number; to: string }[]; skip?: string[] }
 
 // deno-lint-ignore no-explicit-any
 type Any = any;
@@ -102,14 +102,14 @@ export async function runSetup(tg: Tg, sql: Sql, o: SetupOpts) {
     await tg.call(t.closed ? "closeForumTopic" : "reopenForumTopic", { chat_id: gid, message_thread_id: id });
   }
   const ours = new Set((await sql`select thread_id from tg_topics`).map((t) => Number(t.thread_id)));
-  const legacy: number[] = [];
+  const legacy: { id: number; to: string }[] = [];
   for (const x of seen) {
     if (ours.has(Number(x.thread_id)) || !CLOSE_LEGACY.some((r) => r.test(String(x.name)))) continue;
     await tg.call("closeForumTopic", { chat_id: gid, message_thread_id: Number(x.thread_id) });
-    legacy.push(Number(x.thread_id));
+    legacy.push({ id: Number(x.thread_id), to: "events" });
     log.push(`✔ closed legacy "${x.name}" (merged into 📅 Dental Events)`);
   }
-  for (const id of o.closeTopics ?? []) { await tg.call("closeForumTopic", { chat_id: gid, message_thread_id: id }); legacy.push(id); log.push(`✔ closed topic ${id}`); }
+  for (const c of o.closeTopics ?? []) { await tg.call("closeForumTopic", { chat_id: gid, message_thread_id: c.id }); legacy.push(c); log.push(`✔ closed topic ${c.id} → ${c.to}`); }
   // D-31: General stays closed to members but VISIBLE, pinned with a directory (Telegram cannot hide other topics)
   await tg.call("closeGeneralForumTopic", { chat_id: gid });
   await tg.call("unhideGeneralForumTopic", { chat_id: gid });
@@ -139,12 +139,16 @@ export async function runSetup(tg: Tg, sql: Sql, o: SetupOpts) {
   const esc = (x: string) => x.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   await pin("rules", PINNED_RULES.replace("{web_url}", o.webUrl));
   const have = new Set((await sql`select key from tg_topics`).map((t) => t.key as string));
-  for (const [k, t] of Object.entries(TEMPLATES)) if (have.has(k)) await pin(k, `${t.title}\n\n<pre>${esc(t.body)}</pre>`);
+  const tpl = (t: { title: string; body: string }) => `${t.title}\n\n<pre>${esc(t.body)}</pre>`;
+  for (const [k, t] of Object.entries(TEMPLATES)) if (have.has(k)) await pin(k, tpl(t));
+  // D-32: the view topics are open too: same templates (locum → 🦷/🧑‍⚕️, hiring → 📋)
+  for (const [k, src] of [["dentist", "intake"], ["dsa", "intake"], ["hiring", "hiring_post"]] as const) if (have.has(k)) await pin(k, tpl(TEMPLATES[src]));
   log.push("✔ rules + how-to pinned");
   const topicIds = Object.fromEntries((await sql`select key, thread_id from tg_topics`).map((t) => [t.key, Number(t.thread_id)]));
   const link = (k: string) => `https://t.me/${o.groupUsername}/${topicIds[k]}`;
   await pin("general", directory(link, (out.bot as { username?: string } | undefined)?.username ?? "JomLocumBot"), "general");
-  for (const id of legacy) await pin(`legacy:${id}`, movedNotice(link("events"), "📅 Dental Events"), id);
+  const label = Object.fromEntries(TOPICS.map((t) => [t.key, t.name]));
+  for (const c of legacy) if (topicIds[c.to]) await pin(`legacy:${c.id}`, movedNotice(link(c.to), label[c.to]), c.id);
   log.push(`✔ General directory pinned${legacy.length ? ` · moved notice in ${legacy.length} closed topic(s)` : ""}`);
   out.ok = true;
   return out;

@@ -23,3 +23,18 @@ Deno.test("backfill scan: date filter, cards to topics, spam, service, bots; rep
   assert(!md.includes("012-3456789") && !md.includes("Dr Lim") && !md.includes("Ani"), "report must be redacted");
   assertEquals(redact("call 0123456789 or Dr Lim Ah"), "call [PHONE] or Dr [NAME]");
 });
+
+Deno.test("D-32 planMoves: latest open version forwarded, older reposts + expired deleted, chat untouched", async () => {
+  const { planMoves } = await import("../../../tools/backfill_moves.ts");
+  const post = (id: number, date: string, text: string, from_id = "user1") => ({ id, type: "message", date, from: "A", from_id, text });
+  const L = "LOCUM DENTIST NEEDED\nKlinik Pergigian Tulen, Kepong\n13 December 2026\n9am-5pm\nRM35/hour";
+  const exp = { messages: [
+    post(1, "2026-12-01T10:00:00", L), post(2, "2026-12-03T10:00:00", L),                         // repost of an open listing
+    post(3, "2026-11-02T10:00:00", "LOCUM DSA NEEDED\nKlinik Pergigian Yap, Klang\n7th November 2026\n9am to 5pm\nRM120"), // expired
+    post(4, "2026-12-02T10:00:00", "WE ARE HIRING Dental Surgery Assistant\nKlinik Pergigian Suriani, Ampang\nGaji RM2,000"),
+    post(5, "2026-12-02T11:00:00", "thank you doctor!", "user9"),
+  ] };
+  const m = await planMoves(exp, "2026-12-07");
+  const by = Object.fromEntries(m.map((x) => [x.id, x.action + (x.topic ? ":" + x.topic : "")]));
+  assertEquals(by, { 1: "delete", 2: "forward:dentist", 3: "delete", 4: "forward:hiring" });
+});

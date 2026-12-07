@@ -8,6 +8,7 @@ DB=jl_e2e
 run_psql -q -d postgres -c "drop database if exists $DB" -c "create database $DB" >/dev/null
 run_psql -q -v ON_ERROR_STOP=1 -d $DB -f "$PWD/supabase/migrations/0001_init.sql" >/dev/null
 run_psql -q -v ON_ERROR_STOP=1 -d $DB -f "$PWD/supabase/migrations/0004_topics_v3.sql" >/dev/null
+run_psql -q -v ON_ERROR_STOP=1 -d $DB -f "$PWD/supabase/migrations/0005_backfill_moves.sql" >/dev/null
 run_psql -q -v ON_ERROR_STOP=1 -d $DB -f "$PWD/supabase/seed/seed.sql" >/dev/null
 run_psql -q -d postgres -c "alter user $PGU password '${PGPASSWORD:-postgres}'" >/dev/null
 TEST_DB=jl_test PSQL=run_psql bash -c "$(declare -f run_psql); PGU=$PGU; $(sed -n '/^DB=/,$p' scripts/test_sql.sh)"

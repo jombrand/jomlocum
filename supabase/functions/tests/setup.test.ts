@@ -44,3 +44,26 @@ Deno.test({ name: "setup group phase: General directory + legacy moved notice, i
   await sql`delete from tg_topics`; await sql`delete from app_kv where key like 'pin:%'`; await sql`delete from tg_topic_seen`;
   await sql.end();
 });
+
+Deno.test({ name: "D-32 backfill_move: forwards ≤20 into topic, deletes originals, bulk deletes the rest", ignore: !DB, sanitizeResources: false, sanitizeOps: false }, async () => {
+  const { runBackfillMove } = await import("../cron/backfill_move.ts");
+  const sql = postgres(DB!, { prepare: false, max: 2, onnotice: () => {} });
+  await sql`delete from backfill_actions`; await sql`delete from tg_topics`;
+  await sql`insert into tg_topics values ('dentist', ${GID}, 32603, '🦷'), ('hiring', ${GID}, 32610, '📋')`;
+  await sql`insert into backfill_actions (msg_id, action, topic) select g, 'forward', case when g % 2 = 0 then 'dentist' else 'hiring' end from generate_series(1, 25) g`;
+  await sql`insert into backfill_actions (msg_id, action) select g, 'delete' from generate_series(100, 349) g`;
+  const calls: { method: string; body: any }[] = [];
+  const f = (async (url: string, init: RequestInit) => {
+    const method = String(url).split("/").pop()!; const body = JSON.parse(String(init.body)); calls.push({ method, body });
+    return new Response(JSON.stringify({ ok: true, result: method === "forwardMessages" ? body.message_ids.map((i: number) => ({ message_id: 9000 + i })) : true }));
+  }) as typeof fetch;
+  const ctx = { sql, tg: new Tg("1:T", f, 0), env: { TG_GROUP_ID: GID } } as any;
+  const r1 = await runBackfillMove(ctx);
+  assertEquals([r1.forwarded, r1.remaining.fwd, r1.remaining.del], [20, 5, 0]);
+  const fw = calls.filter((c) => c.method === "forwardMessages");
+  assert(fw.every((c) => c.body.disable_notification && [32603, 32610].includes(c.body.message_thread_id)));
+  assertEquals(calls.filter((c) => c.method === "deleteMessages").reduce((n, c) => n + c.body.message_ids.length, 0), 20 + 250);
+  const r2 = await runBackfillMove(ctx);
+  assertEquals([r2.forwarded, r2.remaining.fwd], [5, 0]);
+  await sql`delete from backfill_actions`; await sql`delete from tg_topics`; await sql.end();
+});

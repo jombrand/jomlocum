@@ -53,11 +53,16 @@ async function onGroupMessage(ctx: Ctx, msg: Any, edited: boolean) {
   if (msg.sender_chat?.id === ctx.env.TG_GROUP_ID || ctx.env.TG_ADMIN_IDS.includes(msg.from.id)) return; // admins
   if (msg.from.is_bot) return;
   if (edited) return;
-  // D-29 member-open topics: intake (locum) · hiring_post · locums (Available to Work) · promos (admin approval)
-  const open = await ctx.sql`select key, thread_id from tg_topics where key in ('intake', 'hiring_post', 'locums', 'promos')`;
+  // D-29/D-32 member-open topics: intake + dentist + dsa (locum) · hiring_post + hiring (permanent) · locums (Available to Work) · promos (admin approval)
+  // a post in the wrong topic is still carded into the right one (card.ts topicKey), the raw post is deleted
+  const open = await ctx.sql`select key, thread_id from tg_topics where key in ('intake', 'dentist', 'dsa', 'hiring_post', 'hiring', 'locums', 'promos')`;
   const hit = open.find((t) => Number(t.thread_id) === Number(msg.message_thread_id));
   if (hit?.key === "promos") return await onPromoMessage(ctx, msg);
-  if (hit) return await handleIntake(ctx, msg, hit.key === "hiring_post" ? { kindHint: "permanent" } : hit.key === "locums" ? { kindHint: "available" } : {});
+  const HINT: Record<string, Parameters<typeof handleIntake>[2]> = {
+    hiring_post: { kindHint: "permanent" }, hiring: { kindHint: "permanent" }, locums: { kindHint: "available" },
+    dentist: { kindHint: "locum_vacancy", roleHint: "dentist" }, dsa: { kindHint: "locum_vacancy", roleHint: "dsa" },
+  };
+  if (hit) return await handleIntake(ctx, msg, HINT[hit.key] ?? {});
   return await guardGroupMessage(ctx, msg);
 }
 

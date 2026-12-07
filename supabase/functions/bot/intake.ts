@@ -35,13 +35,13 @@ export async function strike(ctx: Ctx, p: Profile, reason: string) {
   }
 }
 
-export async function handleIntake(ctx: Ctx, msg: Msg, opts: { viaDm?: boolean; kindHint?: "permanent" | "available" } = {}) {
+export async function handleIntake(ctx: Ctx, msg: Msg, opts: { viaDm?: boolean; kindHint?: "permanent" | "available" | "locum_vacancy"; roleHint?: "dentist" | "dsa" } = {}) {
   const text: string = msg.text ?? msg.caption ?? "";
   const from = msg.from;
   const thread = msg.message_thread_id;
   const dry = ctx.env.INTAKE_DRY_RUN && !opts.viaDm;
   const now = ctx.now?.() ?? new Date();
-  const m = await moderateListing(text, { now, classifier: ctx.classifier, model: ctx.classifier ? "claude-haiku-5-5" : "rules", kindHint: opts.kindHint });
+  const m = await moderateListing(text, { now, classifier: ctx.classifier, model: ctx.classifier ? "claude-haiku-5-5" : "rules", kindHint: opts.kindHint, roleHint: opts.roleHint });
   const p = await upsertTgProfile(ctx, from, opts.viaDm);
   await logModeration(ctx, { type: "listing", tgUserId: from.id }, text, m, dry);
   if (dry) return;

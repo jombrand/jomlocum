@@ -2,6 +2,7 @@
 //  ?job=tick  (*/15 min): expire listings, sync dirty cards (F5), flush alerts, delete temp bot replies, review prompts
 //  ?job=setup&phase=probe|bot|group: Telegram setup server-side (_shared/setup.ts)
 //  ?job=daily (17:00 UTC = 01:00 MYT): APC expiry downgrade, events calendar refresh, event card sync
+import { runBackfillMove } from "./backfill_move.ts";
 import { type Ctx, syncCard, flushAlerts, syncEvent, refreshCalendar } from "../_shared/service.ts";
 import { kb } from "../_shared/tg.ts";
 import { json } from "../_shared/db.ts";
@@ -45,6 +46,7 @@ export async function handleCron(ctx: Ctx, req: Request) {
   if (req.headers.get("x-cron-secret") !== ctx.env.CRON_SECRET) return new Response("forbidden", { status: 403 });
   const job = new URL(req.url).searchParams.get("job") ?? "tick";
   if (job === "selftest") return json(await runSelftest(ctx));
+  if (job === "backfill_move") return json(await runBackfillMove(ctx));
   if (job === "setup") {
     const q = new URL(req.url).searchParams;
     const base = (Deno.env.get("SUPABASE_URL") ?? "").replace(/\/$/, "");
@@ -52,7 +54,8 @@ export async function handleCron(ctx: Ctx, req: Request) {
       groupUsername: ctx.env.TG_GROUP_USERNAME, webhookUrl: `${base}/functions/v1/bot`, webhookSecret: ctx.env.TG_WEBHOOK_SECRET, webUrl: ctx.env.WEB_URL,
       existingTopics: Object.fromEntries([...q.entries()].filter(([k, v]) => k.startsWith("topic_") && /^\d+$/.test(v)).map(([k, v]) => [k.slice(6), Number(v)])),
       skip: (q.get("skip") ?? "").split(",").filter(Boolean),
-      closeTopics: (q.get("close") ?? "").split(",").filter((x) => /^\d+$/.test(x)).map(Number) }));
+      closeTopics: (q.get("close") ?? "").split(",").map((x) => /^(\d+)(?::(\w+))?$/.exec(x)).filter(Boolean)
+        .map((m) => ({ id: Number(m![1]), to: m![2] ?? "events" })) }));   // close=485:locums,487:promos
   }
   return json(job === "daily" ? await runDaily(ctx) : await runTick(ctx));
 }
