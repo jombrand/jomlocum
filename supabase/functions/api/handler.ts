@@ -19,10 +19,13 @@ const PROFILE_FIELDS = ["display_name", "specialty", "bio", "home_region_id", "a
 const SEGMENT_ROLE: Record<string, string> = { gdp: "dentist", specialist: "dentist", dental_student: "dentist", gap_ndop: "dentist",
   locum_dsa: "dsa", clinic_provider: "clinic", clinic_manager: "clinic", supplier: "supplier", event_organiser: "supplier" };
 
-function cors(origin: string | null, allowed: string): Record<string, string> {
-  const ok = origin && (origin === allowed || origin.startsWith("http://localhost"));
+/** CORS compares ORIGINS (scheme+host+port). WEB_URL may carry a path (GitHub Pages: https://x.github.io/jomlocum) → never echo it raw. */
+export function cors(origin: string | null, allowed: string): Record<string, string> {
+  let allowedOrigin = allowed;
+  try { allowedOrigin = new URL(allowed).origin; } catch { /* keep */ }
+  const ok = origin && (origin === allowedOrigin || origin.startsWith("http://localhost") || origin === "https://web.telegram.org");
   return {
-    "access-control-allow-origin": ok ? origin! : allowed,
+    "access-control-allow-origin": ok ? origin! : allowedOrigin,
     "access-control-allow-headers": "authorization, content-type",
     "access-control-allow-methods": "GET, POST, PATCH, DELETE, OPTIONS",
     "vary": "origin",
