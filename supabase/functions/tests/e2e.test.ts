@@ -156,6 +156,16 @@ Contact: Dr Lim 012-345 6789`));
   await handleUpdate(ctx, groupMsg(dr, 11, "anyone know a good lab?"));
   assert(calls.some((c) => c.method === "deleteMessage"));
 
+  // 10b. Dry run: join requests + group posts are logged only — zero Telegram calls
+  calls.length = 0;
+  ctx.env.INTAKE_DRY_RUN = true;
+  await handleUpdate(ctx, { update_id: upd++, chat_join_request: { chat: { id: GROUP }, from: { id: 5101, is_bot: true, first_name: "x" }, user_chat_id: 5101, date: 0 } });
+  await handleUpdate(ctx, groupMsg(clinic, 10, "Need locum dentist Sat 26/12 9-6 Puchong RM40/hr Klinik Senyum Dr Lim"));
+  ctx.env.INTAKE_DRY_RUN = false;
+  assertEquals(calls.length, 0, "dry run touched Telegram: " + calls.map((c) => c.method).join(","));
+  const [djr] = await sql`select status, reasons from join_requests where tg_user_id = 5101`;
+  assertEquals(djr.status, "pending"); assert(djr.reasons.some((r: string) => r.startsWith("dry_run:")));
+
   // 11. Join request: bot declined; human passes captcha → approved
   calls.length = 0;
   await handleUpdate(ctx, { update_id: upd++, chat_join_request: { chat: { id: GROUP }, from: { id: 5001, is_bot: true, first_name: "x" }, user_chat_id: 5001, date: 0 } });
