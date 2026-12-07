@@ -5,18 +5,18 @@
 //   group  + topics create/rename/open/close, General closed+hidden, member permissions, pinned rules  (VISIBLE to members)
 import type { Sql } from "./db.ts";
 import type { Tg } from "./tg.ts";
-import { directory, movedNotice, PINNED_RULES, TEMPLATES } from "./copy.ts";
+import { directory, movedNotice, viewOnlyNotice, PINNED_RULES, TEMPLATES } from "./copy.ts";
 
 // D-29 (owner, 7 Dec 2026). open = members may post; aliases = legacy names to adopt instead of creating a duplicate.
 export const TOPICS = [
   { key: "rules", name: "📌 Rules & How to Post", color: 16766590, closed: true, aliases: ["rules"] },
   { key: "feed", name: "📰 Locum & Vacancies", color: 7322096, closed: true, aliases: ["locum & vacancies", "locum and vacancies", "locum & vacancy", "locums & vacancies"] },
   { key: "intake", name: "✍️ Post Locum Job Listings", color: 9367192, closed: false, aliases: ["post locum job listings", "post your listing"] },
-  { key: "dentist", name: "🦷 Find Dentist Locum Jobs", color: 7322096, closed: false, aliases: ["find dentist locum jobs", "dentist locum"] },
-  { key: "dsa", name: "🧑‍⚕️ Find DSA Locum Jobs", color: 13338331, closed: false, aliases: ["find dsa locum jobs", "dsa locum"] },
+  { key: "dentist", name: "🦷 Find Dentist Locum Jobs", color: 7322096, closed: true, view: true, aliases: ["find dentist locum jobs", "dentist locum"] },
+  { key: "dsa", name: "🧑‍⚕️ Find DSA Locum Jobs", color: 13338331, closed: true, view: true, aliases: ["find dsa locum jobs", "dsa locum"] },
   { key: "locums", name: "🙋 Available to Work (Promote Yourself)", color: 7322096, closed: false, aliases: ["available to work", "view locum listings"] },
   { key: "hiring_post", name: "💼 Post Hiring Ads", color: 16749490, closed: false, aliases: ["post hiring ads", "post hiring ads (dental)"] },
-  { key: "hiring", name: "📋 View Hiring Listings", color: 16749490, closed: false, aliases: ["view hiring listings", "hiring ads"] },
+  { key: "hiring", name: "📋 View Hiring Listings", color: 16749490, closed: true, view: true, aliases: ["view hiring listings", "hiring ads"] },
   { key: "promos", name: "🛍 Suppliers New Catalog & Promos", color: 16478047, closed: false, aliases: ["suppliers new catalog & promos", "suppliers new catalog and promos"] },
   { key: "events", name: "📅 Dental Events", color: 16478047, closed: false, aliases: ["dental events", "upcoming dental events"] },
 ];
@@ -99,8 +99,8 @@ export async function runSetup(tg: Tg, sql: Sql, o: SetupOpts) {
   const st = await tg.call<{ emoji?: string; custom_emoji_id?: string }[]>("getForumTopicIconStickers");
   const avail = new Map((st.result ?? []).map((x) => [plain(x.emoji ?? ""), x.custom_emoji_id ?? ""]));
   const used = new Set<string>();
-  const iconFor = (t: { key: string; closed: boolean }) => {
-    if (t.closed) return "";
+  const iconFor = (t: { key: string; closed: boolean; view?: boolean }) => {
+    if (t.closed && !t.view) return "";   // D-38: view-only topics are active → keep their icon
     for (const e of ICONS[t.key] ?? []) { const id = avail.get(plain(e)); if (id && !used.has(id)) { used.add(id); return id; } }
     return undefined;   // nothing suitable offered: leave the current icon alone
   };
@@ -161,8 +161,12 @@ export async function runSetup(tg: Tg, sql: Sql, o: SetupOpts) {
   const have = new Set((await sql`select key from tg_topics`).map((t) => t.key as string));
   const tpl = (t: { title: string; body: string }) => `${t.title}\n\n<pre>${esc(t.body)}</pre>`;
   for (const [k, t] of Object.entries(TEMPLATES)) if (have.has(k)) await pin(k, tpl(t));
-  // D-32: the view topics are open too: same templates (locum → 🦷/🧑‍⚕️, hiring → 📋)
-  for (const [k, src] of [["dentist", "intake"], ["dsa", "intake"], ["hiring", "hiring_post"]] as const) if (have.has(k)) await pin(k, tpl(TEMPLATES[src]));
+  // D-38: 🦷 / 🧑‍⚕️ / 📋 are view-only (closed to members, bot posts cards) → pin a signpost to the posting topic
+  const ids = Object.fromEntries((await sql`select key, thread_id from tg_topics`).map((t) => [t.key, Number(t.thread_id)]));
+  const botName = (out.bot as { username?: string } | undefined)?.username ?? "JomLocumBot";
+  const nameOf = Object.fromEntries(TOPICS.map((t) => [t.key, t.name]));
+  for (const [k, src] of [["dentist", "intake"], ["dsa", "intake"], ["hiring", "hiring_post"]] as const)
+    if (have.has(k) && ids[src]) await pin(k, viewOnlyNotice(`https://t.me/${o.groupUsername}/${ids[src]}`, nameOf[src], botName));
   log.push("✔ rules + how-to pinned");
   const topicIds = Object.fromEntries((await sql`select key, thread_id from tg_topics`).map((t) => [t.key, Number(t.thread_id)]));
   const link = (k: string) => `https://t.me/${o.groupUsername}/${topicIds[k]}`;

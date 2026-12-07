@@ -58,8 +58,9 @@ export const SEGMENTS = [
 export const PINNED_RULES = `<b>📌 How this group works</b>
 
 <b>Clinics / employers</b>
-• Locum openings → <b>✍️ Post Locum Job Listings</b>, or straight into 🦷 Find Dentist Locum Jobs / 🧑‍⚕️ Find DSA Locum Jobs
-• Permanent / part-time jobs → <b>💼 Post Hiring Ads</b> or 📋 View Hiring Listings
+• Locum openings → <b>✍️ Post Locum Job Listings</b>
+• Permanent / part-time jobs → <b>💼 Post Hiring Ads</b>
+🦷 / 🧑‍⚕️ / 📋 are view-only: the bot posts the checked listings there.
 Posted in the wrong topic? The bot moves it to the right one.
 Copy the pinned template in each topic, fill it in, send. The bot turns it into a standard card within seconds and asks you if anything is missing.
 
@@ -146,8 +147,8 @@ ${a("feed", "📰 Locum & Vacancies")}: every listing in one place
 ${a("locums", "🙋 Available to Work")}: post your availability
 
 <b>Hiring</b>
-${a("intake", "✍️ Post Locum Job Listings")}: locum shifts (or post straight into 🦷 / 🧑‍⚕️)
-${a("hiring_post", "💼 Post Hiring Ads")}: permanent and part-time staff (or 📋)
+${a("intake", "✍️ Post Locum Job Listings")}: locum shifts
+${a("hiring_post", "💼 Post Hiring Ads")}: permanent and part-time staff
 
 <b>Suppliers & events</b>
 ${a("promos", "🛍 Suppliers New Catalog & Promos")}: admin approval
@@ -155,6 +156,15 @@ ${a("events", "📅 Dental Events")}: admin approval
 
 ${a("rules", "📌 Rules & How to Post")}
 🔔 Job alerts by DM: <a href="https://t.me/${bot}?start=onb">start @${bot}</a>`;
+}
+
+/** D-38: pinned in the view-only topics (🦷 / 🧑‍⚕️ / 📋). Members read + Apply; posting happens in ✍️ / 💼. */
+export function viewOnlyNotice(postLink: string, postLabel: string, bot: string): string {
+  return `👀 <b>View only.</b> Every listing here is checked and posted by @${bot} in one standard format.
+
+✋ <b>To apply:</b> tap ✋ Apply under a card.
+✍️ <b>To post a job:</b> use <a href="${postLink}">${postLabel}</a>. The bot formats it and posts it here.
+🔔 <b>Job alerts by DM:</b> <a href="https://t.me/${bot}?start=ob_view">start @${bot}</a>`;
 }
 
 export function movedNotice(to: string, label: string): string {

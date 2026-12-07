@@ -40,6 +40,16 @@ Deno.test({ name: "setup group phase: General directory + legacy moved notice, i
   const ic = (name: RegExp) => [...calls].reverse().find((c) => /ForumTopic$/.test(c.method) && name.test(c.body.name ?? ""))?.body.icon_custom_emoji_id;
   assertEquals([ic(/Post Locum/), ic(/Post Hiring/), ic(/Dental Events/), ic(/Suppliers/)], ["e1", "e2", "e3", "e4"]);
   assert(!ic(/Rules/) && !ic(/Locum & Vacancies/), "closed topics: no icon");
+  // D-38: 🦷 / 🧑‍⚕️ / 📋 closed to members (view-only) + signpost pin pointing to ✍️ / 💼; no template there
+  const tids = Object.fromEntries((await sql`select key, thread_id from tg_topics`).map((t) => [t.key, Number(t.thread_id)]));
+  for (const k of ["dentist", "dsa", "hiring"]) {
+    const th = tids[k];
+    assert(calls.some((c) => c.method === "closeForumTopic" && c.body.message_thread_id === th), `${k} closed to members`);
+    const p = calls.find((c) => c.method === "sendMessage" && c.body.message_thread_id === th);
+    assert(p && /View only/.test(p.body.text) && !/<pre>/.test(p.body.text), `${k} view-only pin`);
+  }
+  assert(calls.some((c) => c.method === "reopenForumTopic" && c.body.message_thread_id === tids.intake), "✍️ stays open");
+  assert(!dir.body.text.includes("post straight"), "directory no longer says post into 🦷");
   assert(calls.some((c) => c.method === "editForumTopic" && c.body.message_thread_id === 486 && c.body.icon_custom_emoji_id === ""));
   assert(calls.some((c) => c.method === "sendMessage" && /Share a dental event/.test(c.body.text)), "events template pinned");
   const moved = calls.find((c) => c.method === "sendMessage" && c.body.message_thread_id === 486);

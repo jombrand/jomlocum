@@ -1,0 +1,50 @@
+#!/usr/bin/env python3
+"""D-38: remove the raw backfill FORWARDS the bot made on 7 Dec (05:51-06:08 UTC) in the view-only topics,
+so 🦷 / 🧑‍⚕️ / 📋 / 🙋 show only standard bot cards. Runs as YOUR admin account (the bot did not record their ids).
+
+    pip install telethon
+    python3 cleanup_forwards.py            # look only: counts per topic, nothing deleted
+    python3 cleanup_forwards.py --apply    # delete them (asks you to type DELETE)
+
+Matches ONLY: messages in those topics, sent by @JomLocumBot, that are forwards. Cards, pins and member posts are never touched.
+Reuses jomlocum_admin.session if you still have it. Delete that file when finished.
+"""
+import getpass, sys, time
+from telethon.sync import TelegramClient
+from telethon.errors import FloodWaitError
+
+GROUP = "malaysiadental"
+BOT_ID = 9022126660
+TOPICS = {32603: "🦷 Dentist", 32605: "🧑‍⚕️ DSA", 32610: "📋 Hiring", 32607: "🙋 Available"}
+
+def main() -> None:
+    apply = "--apply" in sys.argv
+    api_id = int(input("API id: ").strip())
+    api_hash = getpass.getpass("API hash (hidden): ").strip()
+    with TelegramClient("jomlocum_admin", api_id, api_hash) as client:
+        group = client.get_entity(GROUP)
+        found: dict[int, list[int]] = {}
+        for tid, label in TOPICS.items():
+            ids = [m.id for m in client.iter_messages(group, reply_to=tid, from_user=BOT_ID) if m.fwd_from is not None]
+            found[tid] = ids
+            print(f"{label:14} {len(ids):4} bot forwards")
+        total = sum(len(v) for v in found.values())
+        print(f"TOTAL {total}")
+        if not apply or not total:
+            print("Look-only run. Re-run with --apply to delete."); return
+        if input("Type DELETE to remove them: ").strip() != "DELETE":
+            return
+        done = 0
+        ids = [i for v in found.values() for i in v]
+        for i in range(0, len(ids), 100):
+            chunk = ids[i:i + 100]
+            while True:
+                try:
+                    client.delete_messages(group, chunk, revoke=True); break
+                except FloodWaitError as e:
+                    print(f"Telegram asks to wait {e.seconds}s…"); time.sleep(e.seconds + 1)
+            done += len(chunk); print(f"deleted {done}/{total}")
+    print("Done. Now delete the file jomlocum_admin.session")
+
+if __name__ == "__main__":
+    main()

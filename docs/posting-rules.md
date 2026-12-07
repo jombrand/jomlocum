@@ -8,11 +8,11 @@
 | 📌 Rules & How to Post | admin | pinned rules (`copy.ts PINNED_RULES`) |
 | 📰 Locum & Vacancies | bot | mirror of every V + P card (edited together) |
 | ✍️ Post Locum Job Listings | **members** | locum openings, any format or pinned template → V card; raw deleted |
-| 🦷 Find Dentist Locum Jobs | bot | V cards (dentist) |
-| 🧑‍⚕️ Find DSA Locum Jobs | bot | V cards (DSA) |
+| 🦷 Find Dentist Locum Jobs | bot (closed to members, D-38) | V cards (dentist) |
+| 🧑‍⚕️ Find DSA Locum Jobs | bot (closed to members, D-38) | V cards (DSA) |
 | 🙋 Available to Work (Promote Yourself) | **members** | availability posts → A cards in the same topic |
 | 💼 Post Hiring Ads | **members** | permanent / part-time openings → P card; raw deleted |
-| 📋 View Hiring Listings | bot | P cards, header "💼 HIRING DENTIST/DSA" |
+| 📋 View Hiring Listings | bot (closed to members, D-38) | P cards, header "💼 HIRING DENTIST/DSA" |
 | 🛍 Suppliers New Catalog & Promos | **members** (non-dentist/DSA) | admin approval → bot reposts as S-ref promo (links kept) |
 | 📅 Dental Events | bot | E cards + pinned calendar (legacy "Dental Courses & Events" closed) |
 
