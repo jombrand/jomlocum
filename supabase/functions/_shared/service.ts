@@ -126,7 +126,7 @@ async function topic(ctx: Ctx, key: string): Promise<{ chat_id: number; thread_i
 export const groupLink = (env: Env, msgId: number | string) => `https://t.me/${env.TG_GROUP_USERNAME}/${msgId}`;
 
 /** Publish or edit a listing card in its topic (status edited in place, never reposted). */
-export async function syncCard(ctx: Ctx, ref: string): Promise<void> {
+export async function syncCard(ctx: Ctx, ref: string, opts: { silent?: boolean } = {}): Promise<void> {
   const l = await cardRow(ctx, ref);
   if (!l) return;
   const text = renderCard(l);
@@ -135,7 +135,7 @@ export async function syncCard(ctx: Ctx, ref: string): Promise<void> {
     await ctx.tg.edit(ctx.env.TG_GROUP_ID, Number(l.tg_message_id), text, { reply_markup: markup });
   } else if (l.status === "open") {
     const t = await topic(ctx, topicKey(l));
-    const res = await ctx.tg.send(t?.chat_id ?? ctx.env.TG_GROUP_ID, text, { message_thread_id: t?.thread_id, reply_markup: markup });
+    const res = await ctx.tg.send(t?.chat_id ?? ctx.env.TG_GROUP_ID, text, { message_thread_id: t?.thread_id, reply_markup: markup, ...(opts.silent ? { disable_notification: true } : {}) });
     if (res.ok && res.result) {
       await ctx.sql`update listings set tg_message_id = ${res.result.message_id}, tg_thread_id = ${t?.thread_id ?? null} where id = ${l.id}`;
     } else return;

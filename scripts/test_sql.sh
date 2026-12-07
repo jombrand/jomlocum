@@ -12,5 +12,6 @@ $PSQL -q -v ON_ERROR_STOP=1 -d $DB -f supabase/migrations/0006_events_approval.s
 $PSQL -q -v ON_ERROR_STOP=1 -d $DB -f supabase/migrations/0007_join_expiry.sql
 $PSQL -q -v ON_ERROR_STOP=1 -d $DB -f supabase/migrations/0008_apply_nudge.sql
 $PSQL -q -v ON_ERROR_STOP=1 -d $DB -f supabase/migrations/0009_cv.sql
+$PSQL -q -v ON_ERROR_STOP=1 -d $DB -f supabase/migrations/0010_backfill_cards.sql
 $PSQL -q -v ON_ERROR_STOP=1 -d $DB -f supabase/seed/seed.sql
 $PSQL -q -v ON_ERROR_STOP=1 -d $DB -f supabase/tests/rules.sql

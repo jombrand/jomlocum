@@ -93,3 +93,40 @@ Deno.test({ name: "D-32 backfill_move: forwards ≤20 into topic, deletes origin
   assertEquals([r2.forwarded, r2.remaining.fwd], [5, 0]);
   await sql`delete from backfill_actions`; await sql`delete from tg_topics`; await sql.end();
 });
+
+Deno.test({ name: "D-41 backfill_cards: complete posts → silent cards, no alerts; incomplete/dup/past skipped", ignore: !DB, sanitizeResources: false, sanitizeOps: false }, async () => {
+  const { runBackfillCards } = await import("../cron/backfill_cards.ts");
+  const sql = postgres(DB!, { prepare: false, max: 2, onnotice: () => {}, types: { bigint: postgres.BigInt } });
+  await sql`delete from backfill_cards`; await sql`delete from tg_topics`;
+  await sql`insert into tg_topics values ('dentist', ${GID}, 32603, '🦷'), ('dsa', ${GID}, 32605, '🧑‍⚕️')`;
+  const post = `Locum dentist needed
+📍 Klinik Pergigian Bahagia, Puchong, Selangor
+📅 01/12/2026, 28/12/2026 9am-6pm
+💰 RM45/hr
+Contact Dr Lim 012-345 6789`;
+  await sql`insert into backfill_cards (msg_id, topic, sender_tg, sender_name, body, posted_at) values
+    (1, 'dentist', 880001, 'Dr Lim', ${post}, now() - interval '3 days'),
+    (2, 'dentist', 880001, 'Dr Lim', ${post}, now() - interval '2 days'),
+    (3, 'dsa', 880002, 'Klinik X', 'Need DSA urgently, pm me', now() - interval '2 days'),
+    (4, 'dentist', 880003, 'Dr Old', ${post.replace("28/12/2026", "02/12/2026")}, now() - interval '9 days')`;
+  const calls: { method: string; body: any }[] = []; let mid = 500;
+  const f = (async (url: string, init: RequestInit) => {
+    const method = String(url).split("/").pop()!; const body = JSON.parse(String(init.body)); calls.push({ method, body });
+    return new Response(JSON.stringify({ ok: true, result: method === "sendMessage" ? { message_id: ++mid } : true }));
+  }) as typeof fetch;
+  const ctx = { sql, tg: new Tg("1:T", f, 0), env: { TG_GROUP_ID: GID, TG_BOT_USERNAME: "JomLocumBot", WEB_URL: "https://app", TG_ADMIN_IDS: [1] },
+    now: () => new Date("2026-12-07T10:00:00Z") } as any;
+  const r = await runBackfillCards(ctx);
+  assertEquals([r.processed, r.published, r.dup, r.incomplete, r.past, r.remaining], [4, 1, 1, 1, 1, 0], JSON.stringify(r));
+  const sends = calls.filter((c) => c.method === "sendMessage");
+  assertEquals(sends.length, 1, "only the card, no DMs/admin pings/notices");
+  assert(sends[0].body.disable_notification && sends[0].body.message_thread_id === 32603, "silent card in 🦷");
+  assert(!sends[0].body.text.includes("345 6789"), "phone stripped");
+  assert(!calls.some((c) => c.method === "deleteMessage"), "never deletes (owner script does)");
+  const [{ ref }] = await sql`select ref from backfill_cards where msg_id = 1`;
+  const [{ q }] = await sql`select count(*)::int q from alert_deliveries d join listings l on l.id = d.listing_id where l.ref = ${ref} and d.status = 'queued'`;
+  assertEquals(q, 0, "no alerts for old posts");
+  const [{ first }] = await sql`select min(slot_date)::text first from listing_slots s join listings l on l.id = s.listing_id where l.ref = ${ref}`;
+  assertEquals(first, "2026-12-28", "past dates dropped from converted card");
+  await sql`delete from backfill_cards`; await sql`delete from tg_topics`; await sql.end();
+});

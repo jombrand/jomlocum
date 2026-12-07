@@ -5,6 +5,8 @@ so 🦷 / 🧑‍⚕️ / 📋 / 🙋 show only standard bot cards. Runs as YOUR
     pip install telethon
     python3 cleanup_forwards.py            # look only: counts per topic, nothing deleted
     python3 cleanup_forwards.py --apply    # delete them (asks you to type DELETE)
+    python3 cleanup_forwards.py --only converted_keys.txt [--apply]
+        # D-41: delete ONLY forwards that now have a card (or were duplicates); keys = "<unix time>,<sender id>" per line
 
 Matches ONLY: messages in those topics, sent by @JomLocumBot, that are forwards. Cards, pins and member posts are never touched.
 Reuses jomlocum_admin.session if you still have it. Delete that file when finished.
@@ -19,13 +21,18 @@ TOPICS = {32603: "🦷 Dentist", 32605: "🧑‍⚕️ DSA", 32610: "📋 Hiring
 
 def main() -> None:
     apply = "--apply" in sys.argv
+    only = None
+    if "--only" in sys.argv:
+        only = {tuple(map(int, l.split(","))) for l in open(sys.argv[sys.argv.index("--only") + 1]) if "," in l}
+        print(f"limited to {len(only)} converted posts")
     api_id = int(input("API id: ").strip())
     api_hash = getpass.getpass("API hash (hidden): ").strip()
     with TelegramClient("jomlocum_admin", api_id, api_hash) as client:
         group = client.get_entity(GROUP)
         found: dict[int, list[int]] = {}
         for tid, label in TOPICS.items():
-            ids = [m.id for m in client.iter_messages(group, reply_to=tid, from_user=BOT_ID) if m.fwd_from is not None]
+            ids = [m.id for m in client.iter_messages(group, reply_to=tid, from_user=BOT_ID) if m.fwd_from is not None
+                   and (only is None or (int(m.fwd_from.date.timestamp()), getattr(m.fwd_from.from_id, "user_id", 0)) in only)]
             found[tid] = ids
             print(f"{label:14} {len(ids):4} bot forwards")
         total = sum(len(v) for v in found.values())

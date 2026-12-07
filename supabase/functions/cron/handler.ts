@@ -4,6 +4,7 @@
 //  ?job=daily (17:00 UTC = 01:00 MYT): APC expiry downgrade, events calendar refresh, event card sync
 import { expireJoins } from "../bot/members.ts";
 import { runBackfillMove } from "./backfill_move.ts";
+import { runBackfillCards } from "./backfill_cards.ts";
 import { type Ctx, syncCard, flushAlerts, syncEvent, refreshCalendar } from "../_shared/service.ts";
 import { kb } from "../_shared/tg.ts";
 import { json } from "../_shared/db.ts";
@@ -68,6 +69,7 @@ export async function handleCron(ctx: Ctx, req: Request) {
   const job = new URL(req.url).searchParams.get("job") ?? "tick";
   if (job === "selftest") return json(await runSelftest(ctx));
   if (job === "announce_onboard") return json(await announceOnboard(ctx, new URL(req.url).searchParams.get("confirm") === "yes"));
+  if (job === "backfill_cards") return json(await runBackfillCards(ctx));
   if (job === "backfill_move") return json(await runBackfillMove(ctx, 20, new URL(req.url).searchParams.get("deletes") !== "0"));
   if (job === "setup") {
     const q = new URL(req.url).searchParams;
