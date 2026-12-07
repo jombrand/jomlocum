@@ -37,4 +37,6 @@ export interface Me {
   role?: "dentist" | "dsa" | "clinic" | "supplier"; segment?: string; specialty?: string; years_experience?: number; bio?: string;
   home_region_id?: number; apc_expiry?: string; verification_status: string; rating_avg?: string; rating_count: number;
   onboarded: boolean; is_admin: boolean; consent: Record<string, boolean>; org: any;
+  roles: { role: Role; years: number }[]; workplace?: string | null; mdc_no?: string | null; details_complete: boolean;
 }
+export type Role = "dentist" | "dsa" | "clinic" | "supplier";

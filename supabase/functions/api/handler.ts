@@ -14,7 +14,8 @@ import {
 type Any = any;
 class HttpError extends Error { constructor(public status: number, msg: string) { super(msg); } }
 
-const PROFILE_FIELDS = ["full_name", "display_name", "phone", "email", "specialty", "years_experience", "bio", "home_region_id", "apc_expiry"] as const;
+// full_name, phone, email, workplace, roles, MDC go through POST /me/details (validated in fn_submit_details).
+const PROFILE_FIELDS = ["display_name", "specialty", "bio", "home_region_id", "apc_expiry"] as const;
 const SEGMENT_ROLE: Record<string, string> = { gdp: "dentist", specialist: "dentist", dental_student: "dentist", gap_ndop: "dentist",
   locum_dsa: "dsa", clinic_provider: "clinic", clinic_manager: "clinic", supplier: "supplier", event_organiser: "supplier" };
 
@@ -120,6 +121,18 @@ async function route(ctx: Ctx, req: Request, m: string, path: string, q: URLSear
       await sql`update profiles set onboarded_at = coalesce(onboarded_at, now()) where id = ${p.id} and role is not null`;
     }
     if (b.org) await upsertOrg(ctx, (await profileByTg(ctx, Number(p.tg_user_id)))!, b.org);
+    return await profileOut(ctx, (await profileByTg(ctx, Number(p.tg_user_id)))!);
+  }
+  if (path === "/me/details" && m === "POST") {
+    const p = await me(ctx, req);
+    if (!(await hasConsent(ctx, p.id))) throw new HttpError(400, "Please accept the privacy notice.");
+    const roles = Array.isArray(b.roles) ? b.roles.map((r: Any) => ({ role: String(r?.role ?? ""), years: String(r?.years ?? "") })) : [];
+    const d = { full_name: str(b.full_name), workplace: str(b.workplace), phone: str(b.phone), email: str(b.email), mdc_no: str(b.mdc_no),
+      dentist_segment: str(b.dentist_segment), roles };
+    await sql`select fn_submit_details(${p.id}, ${sql.json(d)})`;
+    if (b.home_region_id) await sql`update profiles set home_region_id = ${Number(b.home_region_id)} where id = ${p.id}`;
+    await sql`update profiles set onboarded_at = coalesce(onboarded_at, now()) where id = ${p.id}`;
+    await audit(ctx, p.id, "details", "profile", p.id);
     return await profileOut(ctx, (await profileByTg(ctx, Number(p.tg_user_id)))!);
   }
   if (path === "/me/consent" && m === "POST") {
@@ -264,7 +277,9 @@ async function route(ctx: Ctx, req: Request, m: string, path: string, q: URLSear
   if (path === "/verifications" && m === "POST") {
     const p = await meConsented(ctx, req);
     const kinds: Record<string, string[]> = { dentist: ["apc", "mdc"], dsa: ["dsa_cert"], clinic: ["kkm_reg", "ssm"], supplier: ["ssm"] };
-    if (!kinds[p.role ?? ""]?.includes(b.kind)) throw new HttpError(400, "This document type does not match your role.");
+    const myRoles = await sql`select role from profile_roles where profile_id = ${p.id}`;
+    const allowed = [p.role, ...myRoles.map((r) => r.role)].flatMap((r) => kinds[r ?? ""] ?? []);
+    if (!allowed.includes(b.kind)) throw new HttpError(400, "This document type does not match your role.");
     if (!b.number || String(b.number).length > 40) throw new HttpError(400, "Please enter the registration number.");
     let orgId: string | null = null;
     if (["kkm_reg", "ssm"].includes(b.kind)) {
@@ -291,7 +306,8 @@ async function route(ctx: Ctx, req: Request, m: string, path: string, q: URLSear
 }
 
 async function upsertOrg(ctx: Ctx, p: Profile, o: Any) {
-  if (!["clinic", "supplier"].includes(p.role ?? "")) throw new HttpError(400, "Only clinics and suppliers can add an organisation.");
+  const [r] = await ctx.sql`select case when fn_has_role(${p.id}, 'clinic') then 'clinic' when fn_has_role(${p.id}, 'supplier') then 'supplier' end k`;
+  if (!r?.k) throw new HttpError(400, "Only clinics and suppliers can add an organisation.");
   const [ex] = await ctx.sql`select o.id from orgs o join org_members m on m.org_id = o.id where m.profile_id = ${p.id} limit 1`;
   const vals = { name: String(o.name ?? "").slice(0, 100), ssm_no: o.ssm_no || null, kkm_reg_no: o.kkm_reg_no || null,
     supplier_category: o.supplier_category || null, region_id: o.region_id || null, address: o.address || null,
@@ -299,7 +315,7 @@ async function upsertOrg(ctx: Ctx, p: Profile, o: Any) {
   if (!vals.name) throw new HttpError(400, "Please enter the name.");
   if (ex) await ctx.sql`update orgs set ${ctx.sql(vals)} where id = ${ex.id}`;
   else {
-    const [n] = await ctx.sql`insert into orgs ${ctx.sql({ ...vals, kind: p.role, created_by: p.id })} returning id`;
+    const [n] = await ctx.sql`insert into orgs ${ctx.sql({ ...vals, kind: r.k, created_by: p.id })} returning id`;
     await ctx.sql`insert into org_members (org_id, profile_id, is_owner) values (${n.id}, ${p.id}, true)`;
   }
 }
@@ -307,11 +323,16 @@ async function upsertOrg(ctx: Ctx, p: Profile, o: Any) {
 async function profileOut(ctx: Ctx, p: Profile) {
   const c = await ctx.sql`select purpose, granted from consent_current where profile_id = ${p.id}`;
   const [org] = await ctx.sql`select o.* from orgs o join org_members m on m.org_id = o.id where m.profile_id = ${p.id} limit 1`;
+  const roles = await ctx.sql`select role, years_experience years from profile_roles where profile_id = ${p.id} order by role`;
   return {
     tg_user_id: Number(p.tg_user_id), tg_username: p.tg_username, display_name: p.display_name, full_name: p.full_name, phone: p.phone,
     email: (p as Any).email, role: p.role, segment: p.segment, specialty: p.specialty, years_experience: p.years_experience, bio: (p as Any).bio,
     home_region_id: p.home_region_id, apc_expiry: p.apc_expiry, verification_status: p.verification_status,
     rating_avg: p.rating_avg, rating_count: p.rating_count, onboarded: !!p.onboarded_at, is_admin: isAdmin(ctx, p),
     consent: Object.fromEntries(c.map((r) => [r.purpose, r.granted])), org: org ?? null,
+    roles: roles.map((r) => ({ role: r.role, years: Number(r.years) })), workplace: (p as Any).workplace ?? null, mdc_no: (p as Any).mdc_reg_no ?? null,
+    details_complete: !!(p as Any).details_submitted_at,
   };
 }
+
+function str(v: unknown): string { return typeof v === "string" ? v.slice(0, 300) : v == null ? "" : String(v).slice(0, 300); }

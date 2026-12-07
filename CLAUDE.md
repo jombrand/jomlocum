@@ -54,7 +54,7 @@ eval/                               intake_eval.jsonl (REDACTED or synthetic onl
 - Run Python with `python3 -I`.
 
 ## Testing
-- `./scripts/test_all.sh` = SQL rules (18) + unit (16) + e2e (full bot/api/cron flow). Must pass before deploy.
+- `./scripts/test_all.sh` = SQL rules (19) + unit (17) + e2e (full bot/api/cron flow). Must pass before deploy.
 - Intake eval ≥90% field accuracy (`deno run -A tools/run_eval.ts`) on the real redacted set before `INTAKE_DRY_RUN=false`.
 
 ## Placeholders (replace when known)

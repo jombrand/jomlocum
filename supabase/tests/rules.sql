@@ -16,7 +16,7 @@ do $$
 declare
   sel int; pet int; kl int;
   clinic uuid; gdp uuid; student uuid; dsa uuid; sup uuid; seeker uuid;
-  v listings; a listings; app uuid; n int; ss int;
+  v listings; a listings; app uuid; n int; ss int; ss_p uuid;
 begin
   select id into sel from regions where slug='selangor' and level=1;
   select id into pet from regions where slug='petaling';
@@ -138,7 +138,23 @@ begin
   insert into events(title,organiser_name,submitted_by,starts_at) values ('Endo Masterclass','MDA',gdp, now()+interval '10 days');
   assert (select ref from events limit 1) = 'E0001';
 
-  raise notice 'ALL SQL RULE TESTS PASSED (18)';
+  -- T19 web details: validation, multi-role, MDC → verification queue
+  insert into profiles(tg_user_id, display_name) values (900, null) returning id into ss_p;
+  perform pg_temp.expect_error(format($q$select fn_submit_details(%L, '{"full_name":"Dr Aina Rahman","workplace":"Klinik X","phone":"0123456789","email":"a@b.my","roles":[{"role":"dentist","years":"5"}]}')$q$, ss_p), 'MDC registration');
+  perform pg_temp.expect_error(format($q$select fn_submit_details(%L, '{"full_name":"Dr Aina Rahman","workplace":"Klinik X","phone":"12","email":"a@b.my","roles":[{"role":"dsa","years":"5"}]}')$q$, ss_p), 'phone');
+  perform pg_temp.expect_error(format($q$select fn_submit_details(%L, '{"full_name":"Dr Aina Rahman","workplace":"Klinik X","phone":"0123456789","email":"nope","roles":[{"role":"dsa","years":"5"}]}')$q$, ss_p), 'email');
+  perform pg_temp.expect_error(format($q$select fn_submit_details(%L, '{"full_name":"Dr Aina Rahman","workplace":"Klinik X","phone":"0123456789","email":"a@b.my","roles":[]}')$q$, ss_p), 'at least one role');
+  perform fn_submit_details(ss_p, '{"full_name":"Dr Aina Rahman","workplace":"Klinik Aina, Bangi","phone":"+60 12-345 6789","email":"Aina@Example.my","mdc_no":"12345","roles":[{"role":"dentist","years":"6"},{"role":"clinic","years":"2"}]}');
+  assert (select role = 'dentist' and segment = 'gdp' and phone = '+60123456789' and email = 'aina@example.my' and years_experience = 6
+            and details_submitted_at is not null and verification_status = 'pending' and display_name = 'Dr Aina Rahman' from profiles where id = ss_p);
+  assert fn_has_role(ss_p, 'clinic') and fn_has_role(ss_p, 'dentist') and not fn_has_role(ss_p, 'supplier');
+  assert (select count(*) from verifications where profile_id = ss_p and kind = 'mdc' and number = '12345') = 1;
+  perform fn_submit_details(ss_p, '{"full_name":"Dr Aina Rahman","workplace":"Klinik Aina","phone":"0123456789","email":"a@b.my","mdc_no":"12345","roles":[{"role":"dentist","years":"6"},{"role":"clinic","years":"2"}]}');
+  assert (select count(*) from verifications where profile_id = ss_p and kind = 'mdc') = 1, 'no duplicate MDC check';
+  -- dentist + clinic owner may contact available locums (clinic capability via profile_roles)
+  assert (fn_export_profile(ss_p)->'roles') is not null;
+
+  raise notice 'ALL SQL RULE TESTS PASSED (19)';
 end $$;
 
 rollback;

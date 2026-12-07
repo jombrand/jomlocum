@@ -1,10 +1,10 @@
 # Notis privasi (APDP 2010 s.7)
 
-Version 2026-12-v1 · Data user: Simple Complex Ventures · DPO: Ame (contact via @<bot> or group admin)
+Version 2026-12-v2 · Data user: Simple Complex Ventures · DPO: Ame (contact via @<bot> or group admin)
 
 **Siapa kami.** JomLocum dan kumpulan Telegram Malaysia Dental Locum (@malaysiadental) dikendalikan oleh Simple Complex Ventures, Malaysia.
 
-**Apa yang kami kumpul.** ID dan nama pengguna Telegram anda, butiran profil yang anda berikan (peranan, nama, telefon, negeri, nombor pendaftaran profesional), siaran, permohonan, ulasan dan amaran anda.
+**Apa yang kami kumpul.** ID dan nama pengguna Telegram anda, butiran profil yang anda berikan (nama penuh, peranan dan tahun pengalaman, tempat kerja semasa, telefon, e-mel, negeri, nombor pendaftaran profesional seperti nombor MDC), siaran, permohonan, ulasan dan amaran anda.
 
 **Mengapa.** Untuk menjalankan papan kerja: menyiarkan iklan, memadankan dan memaklumkan anda, menghantar permohonan antara klinik dan locum, mengesahkan profesional dan menjaga keselamatan komuniti. Dengan persetujuan berasingan sahaja: berita acara dan tawaran pergigian, dan perkongsian nama, peranan dan kawasan anda (bukan telefon) dengan pembekal dan penganjur acara pergigian yang disahkan.
 

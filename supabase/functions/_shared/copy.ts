@@ -1,5 +1,5 @@
 // Member-facing copy: professional simple English (D-1). Privacy notice: EN + BM (PDPA 2010 s.7(3)).
-export const NOTICE_VERSION = "2026-12-v1";
+export const NOTICE_VERSION = "2026-12-v2";
 
 export const R_REPLY: Record<string, string> = {
   R1: "This group is for dental jobs only (dentists and dental surgery assistants).",

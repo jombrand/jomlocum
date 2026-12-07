@@ -22,7 +22,7 @@ export default function Privacy({ s }: { s: Session }) {
       {lang === "en" ? <>
         <h2>Privacy notice</h2>
         <p><b>Who we are.</b> JomLocum and the Telegram group Malaysia Dental Locum (@malaysiadental) are run by Simple Complex Ventures, Malaysia.</p>
-        <p><b>What we collect.</b> Your Telegram ID and username, the profile details you give (role, name, phone, state, professional registration numbers), your posts, applications, reviews and alerts.</p>
+        <p><b>What we collect.</b> Your Telegram ID and username, the profile details you give (full name, roles and years of experience, current workplace, phone, email, state, professional registration numbers such as your MDC number), your posts, applications, reviews and alerts.</p>
         <p><b>Why.</b> To run the job board: publish listings, match and alert you, pass applications between clinics and locums, verify professionals and keep the community safe. With your separate consent only: news about dental events and offers, and sharing your name, role and area (never your phone) with verified dental suppliers and event organisers.</p>
         <p><b>Who sees what.</b> Public cards show the clinic, area, dates, rate and contact name. Your phone is shared only with the other party after an application is accepted. Service providers that process data for us: Supabase (database, Singapore), Telegram (messaging), Anthropic (automated checking of listing text, with phone numbers and names removed first).</p>
         <p><b>Your rights.</b> Access, correct, download or delete your data at any time (this page or /privacy in the bot). Withdraw optional consents any time. We answer requests within 21 days. Contact: @{BOT} or the group admin.</p>
@@ -36,7 +36,7 @@ export default function Privacy({ s }: { s: Session }) {
         <p><b>Hak anda.</b> Akses, betulkan, muat turun atau padam data anda pada bila-bila masa (halaman ini atau /privacy dalam bot). Tarik balik persetujuan pilihan pada bila-bila masa. Kami menjawab permintaan dalam masa 21 hari. Hubungi: @{BOT} atau admin kumpulan.</p>
         <p><b>Kami tidak sekali-kali</b> mengumpul data pesakit, menjual data anda, atau memaparkan nombor telefon anda kepada umum.</p>
       </>}
-      <p className="small muted">Version 2026-12-v1 · Full text: docs/privacy-notice.en.md / .ms.md</p>
+      <p className="small muted">Version 2026-12-v2 · Full text: docs/privacy-notice.en.md / .ms.md</p>
       {msg && <Notice kind="ok">{msg}</Notice>}
       {s.me && <div className="actions">
         <button className="btn ghost" onClick={download}>⬇️ Download my data</button>

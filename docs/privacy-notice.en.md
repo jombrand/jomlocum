@@ -1,10 +1,10 @@
 # Privacy notice (PDPA 2010 s.7)
 
-Version 2026-12-v1 · Data user: Simple Complex Ventures · DPO: Ame (contact via @<bot> or group admin)
+Version 2026-12-v2 · Data user: Simple Complex Ventures · DPO: Ame (contact via @<bot> or group admin)
 
 **Who we are.** JomLocum and the Telegram group Malaysia Dental Locum (@malaysiadental) are run by Simple Complex Ventures, Malaysia.
 
-**What we collect.** Your Telegram ID and username, the profile details you give (role, name, phone, state, professional registration numbers), your posts, applications, reviews and alerts.
+**What we collect.** Your Telegram ID and username, the profile details you give (full name, roles and years of experience, current workplace, phone, email, state, professional registration numbers such as your MDC number), your posts, applications, reviews and alerts.
 
 **Why.** To run the job board: publish listings, match and alert you, pass applications between clinics and locums, verify professionals and keep the community safe. With your separate consent only: news about dental events and offers, and sharing your name, role and area (never your phone) with verified dental suppliers and event organisers.
 

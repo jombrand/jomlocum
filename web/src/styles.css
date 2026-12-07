@@ -125,3 +125,11 @@ legend { font-weight: 700; padding: 0 6px; }
 .spinner { width: 28px; height: 28px; margin: 40px auto; border-radius: 50%; border: 3px solid var(--line); border-top-color: var(--brand); animation: spin .8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 3s; } .job { transition: none; } }
+.roles { display: grid; gap: 8px; }
+.role { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
+.role.on { border-color: var(--brand, #2a9fd6); background: color-mix(in srgb, var(--brand, #2a9fd6) 7%, transparent); }
+.role .yrs { display: flex; align-items: center; gap: 6px; font-size: 14px; }
+.role .yrs input { width: 76px; }
+.kv { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 0; }
+.kv dt { color: var(--muted); font-size: 14px; }
+.kv dd { margin: 0; overflow-wrap: anywhere; }

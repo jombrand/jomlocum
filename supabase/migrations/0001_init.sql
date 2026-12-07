@@ -67,6 +67,8 @@ create table profiles (
   apc_no              text,                                -- Annual Practising Certificate (Dental Act 2018 s.?)
   apc_expiry          date,
   dsa_cert_no         text,
+  workplace           text check (length(workplace) <= 120),   -- current workplace (private)
+  details_submitted_at timestamptz,                          -- web access gate (fn_submit_details)
   verification_status verif_status not null default 'unverified',
   rating_avg          numeric(3,2),
   rating_count        int not null default 0,
@@ -85,6 +87,18 @@ create table profiles (
     (role = 'supplier' and segment in ('supplier','event_organiser'))
   )
 );
+
+-- multi-role (D-28): e.g. dentist + clinic owner. profiles.role = primary role (dentist > dsa > clinic > supplier).
+create table profile_roles (
+  profile_id       uuid not null references profiles(id) on delete cascade,
+  role             user_role not null,
+  years_experience smallint not null check (years_experience between 0 and 60),
+  primary key (profile_id, role)
+);
+create or replace function fn_has_role(p_id uuid, r user_role) returns boolean language sql stable as $$
+  select exists (select 1 from profiles where id = p_id and role = r)
+      or exists (select 1 from profile_roles where profile_id = p_id and role = r)
+$$;
 
 create table orgs (
   id                  uuid primary key default gen_random_uuid(),
@@ -421,15 +435,14 @@ declare p profiles;
 begin
   select * into p from profiles where id = new.poster_id;
   if p.banned_at is not null then raise exception 'Your account cannot post right now.' using errcode='P0001'; end if;
-  if p.role = 'supplier' then
+  if p.role = 'supplier' and not (fn_has_role(p.id,'clinic') or fn_has_role(p.id,'dentist') or fn_has_role(p.id,'dsa')) then
     raise exception 'Supplier accounts cannot post job listings.' using errcode = 'P0001';
   end if;
   if new.kind in ('locum_vacancy','permanent') and p.role in ('dentist','dsa') and new.clinic_name is null and new.clinic_org_id is null then
     raise exception 'Please add the clinic name.' using errcode = 'P0001';
   end if;
   if new.kind = 'available' then
-    if (new.role_needed = 'dentist' and coalesce(p.role::text,'') <> 'dentist')
-       or (new.role_needed = 'dsa' and coalesce(p.role::text,'') <> 'dsa') then
+    if not fn_has_role(p.id, new.role_needed::text::user_role) then
       raise exception 'Only the professional can post their own availability.' using errcode = 'P0001';
     end if;
     if p.segment in ('dental_student','gap_ndop') then   -- Dental Act 2018 (Act 804)
@@ -489,18 +502,18 @@ begin
   if l.poster_id = a.id then raise exception 'You cannot apply to your own listing.' using errcode='P0001'; end if;
   if a.banned_at is not null then raise exception 'Your account cannot apply right now.' using errcode='P0001'; end if;
   if l.kind = 'available' then
-    if a.role <> 'clinic' then raise exception 'Only clinics can contact available locums.' using errcode='P0001'; end if;
+    if not fn_has_role(a.id, 'clinic') then raise exception 'Only clinics can contact available locums.' using errcode='P0001'; end if;
     return new;
   end if;
   if a.role is null or a.onboarded_at is null then
     raise exception 'Please complete your profile first.' using errcode='P0001'; end if;
   if l.role_needed = 'dentist' then
-    if a.role <> 'dentist' or a.segment in ('dental_student','gap_ndop') then
+    if not fn_has_role(a.id, 'dentist') or a.segment in ('dental_student','gap_ndop') then
       raise exception 'This job is for registered dentists only.' using errcode='P0001'; end if;
     select max(slot_date) into last_day from listing_slots where listing_id = l.id;
     if a.apc_expiry is null or a.apc_expiry < coalesce(last_day, current_date) then
       raise exception 'Please add a valid APC (expiry date) to your profile before applying.' using errcode='P0001'; end if;
-  elsif l.role_needed = 'dsa' and a.role <> 'dsa' then
+  elsif l.role_needed = 'dsa' and not fn_has_role(a.id, 'dsa') then
     raise exception 'This job is for dental surgery assistants only.' using errcode='P0001';
   end if;
   return new;
@@ -547,8 +560,8 @@ declare k org_kind; r user_role;
 begin
   select kind into k from orgs where id = new.org_id;
   select role into r from profiles where id = new.profile_id;
-  if k = 'clinic' and r = 'supplier' then raise exception 'Supplier accounts cannot join a clinic.' using errcode='P0001'; end if;
-  if k = 'supplier' and r <> 'supplier' then raise exception 'Only supplier accounts can join a supplier.' using errcode='P0001'; end if;
+  if k = 'clinic' and not fn_has_role(new.profile_id, 'clinic') and r = 'supplier' then raise exception 'Supplier accounts cannot join a clinic.' using errcode='P0001'; end if;
+  if k = 'supplier' and not fn_has_role(new.profile_id, 'supplier') then raise exception 'Only supplier accounts can join a supplier.' using errcode='P0001'; end if;
   return new;
 end $$;
 create trigger t_org_member_rules before insert on org_members for each row execute function trg_org_member_rules();
@@ -688,6 +701,7 @@ end $$;
 create or replace function fn_export_profile(p_id uuid) returns jsonb language sql stable as $$
   select jsonb_build_object(
     'profile', (select to_jsonb(p) - 'strikes' from profiles p where id = p_id),
+    'roles', (select coalesce(jsonb_agg(r),'[]') from profile_roles r where profile_id = p_id),
     'consents', (select coalesce(jsonb_agg(c order by c.created_at),'[]') from consent_log c where profile_id = p_id),
     'listings', (select coalesce(jsonb_agg(l - 'raw_text'),'[]') from (select to_jsonb(l) l from listings l where poster_id = p_id) x),
     'applications', (select coalesce(jsonb_agg(a),'[]') from applications a where applicant_id = p_id),
@@ -708,11 +722,73 @@ begin
   update reviews set comment = null where rater_id = p_id;
   delete from org_members where profile_id = p_id;
   delete from verifications where profile_id = p_id;
-  update profiles set tg_username = null, display_name = 'Deleted user', full_name = null, phone = null,
+  delete from profile_roles where profile_id = p_id;
+  update profiles set workplace = null, tg_username = null, display_name = 'Deleted user', full_name = null, phone = null,
          email = null, bio = null, mdc_reg_no = null, apc_no = null, dsa_cert_no = null, specialty = null,
          tg_started_bot = false, erased_at = now()
    where id = p_id;
   insert into audit_log(actor, action, entity, entity_id) values ('system','erase','profile',p_id::text);
+end $$;
+
+-- Web access details (D-28): full name, roles (+ years each), workplace, phone, email, MDC no. for registered dentists.
+-- d = {full_name, workplace, phone, email, mdc_no, dentist_segment, roles:[{role, years}]}
+create or replace function fn_submit_details(p_id uuid, d jsonb) returns void language plpgsql as $$
+declare
+  p profiles;
+  v_name  text := btrim(coalesce(d->>'full_name', ''));
+  v_work  text := btrim(coalesce(d->>'workplace', ''));
+  v_phone text := regexp_replace(coalesce(d->>'phone', ''), '[\s().-]', '', 'g');
+  v_email text := lower(btrim(coalesce(d->>'email', '')));
+  v_mdc   text := nullif(upper(regexp_replace(coalesce(d->>'mdc_no', ''), '\s', '', 'g')), '');
+  v_seg   text := nullif(d->>'dentist_segment', '');
+  r jsonb; v_role user_role; v_years int; v_roles user_role[] := '{}'; v_primary user_role; v_pseg segment;
+begin
+  select * into p from profiles where id = p_id for update;
+  if p.id is null or p.erased_at is not null then raise exception 'Profile not found.' using errcode='P0001'; end if;
+  if length(v_name) < 3 or length(v_name) > 100 then raise exception 'Please enter your full name.' using errcode='P0001'; end if;
+  if length(v_work) < 2 or length(v_work) > 120 then raise exception 'Please enter your current workplace.' using errcode='P0001'; end if;
+  if v_phone ~ '^\+?60' then v_phone := '0' || regexp_replace(v_phone, '^\+?60', ''); end if;
+  if v_phone !~ '^0[1-9][0-9]{7,9}$' then raise exception 'Please enter a valid Malaysian phone number.' using errcode='P0001'; end if;
+  v_phone := '+6' || v_phone;
+  if v_email !~ '^[^@\s]+@[^@\s]+\.[a-z]{2,}$' or length(v_email) > 254 then raise exception 'Please enter a valid email address.' using errcode='P0001'; end if;
+  if jsonb_typeof(d->'roles') is distinct from 'array' or jsonb_array_length(d->'roles') = 0 then
+    raise exception 'Pick at least one role.' using errcode='P0001'; end if;
+
+  delete from profile_roles where profile_id = p_id;
+  for r in select * from jsonb_array_elements(d->'roles') loop
+    if coalesce(r->>'role', '') not in ('dentist','dsa','clinic','supplier') then raise exception 'Unknown role.' using errcode='P0001'; end if;
+    v_role := (r->>'role')::user_role;
+    if coalesce(r->>'years', '') !~ '^[0-9]{1,2}$' or (r->>'years')::int > 60 then
+      raise exception 'Please enter years of experience (0–60) for each role.' using errcode='P0001'; end if;
+    v_years := (r->>'years')::int;
+    insert into profile_roles values (p_id, v_role, v_years) on conflict (profile_id, role) do update set years_experience = excluded.years_experience;
+    v_roles := v_roles || v_role;
+  end loop;
+
+  v_primary := case when 'dentist' = any(v_roles) then 'dentist' when 'dsa' = any(v_roles) then 'dsa'
+                    when 'clinic' = any(v_roles) then 'clinic' else 'supplier' end::user_role;
+  if v_primary = 'dentist' then
+    v_seg := coalesce(v_seg, case when p.role = 'dentist' then p.segment::text end, 'gdp');
+    if v_seg not in ('gdp','specialist','dental_student','gap_ndop') then raise exception 'Unknown dentist type.' using errcode='P0001'; end if;
+    if v_seg in ('gdp','specialist') and (v_mdc is null or v_mdc !~ '^[A-Z0-9/-]{3,20}$') then   -- Dental Act 2018 (Act 804)
+      raise exception 'MDC registration number is required for dentists.' using errcode='P0001'; end if;
+    v_pseg := v_seg::segment;
+  elsif v_primary = 'dsa' then v_pseg := 'locum_dsa';
+  elsif v_primary = 'clinic' then v_pseg := case when p.segment in ('clinic_provider','clinic_manager') then p.segment else 'clinic_provider' end;
+  else v_pseg := case when p.segment in ('supplier','event_organiser') then p.segment else 'supplier' end;
+  end if;
+
+  update profiles set full_name = v_name, workplace = v_work, phone = v_phone, email = v_email,
+         mdc_reg_no = coalesce(v_mdc, mdc_reg_no), role = v_primary, segment = v_pseg,
+         years_experience = (select years_experience from profile_roles where profile_id = p_id and role = v_primary),
+         display_name = coalesce(nullif(display_name, ''), v_name),
+         details_submitted_at = coalesce(details_submitted_at, now()), updated_at = now()
+   where id = p_id;
+
+  if v_mdc is not null and not exists (select 1 from verifications where profile_id = p_id and kind = 'mdc' and number = v_mdc and status in ('pending','verified')) then
+    insert into verifications (profile_id, kind, number) values (p_id, 'mdc', v_mdc);
+    update profiles set verification_status = 'pending' where id = p_id and verification_status in ('unverified','rejected');
+  end if;
 end $$;
 
 -- ───────────────────────── security: deny-all ─────────────────────────

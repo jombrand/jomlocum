@@ -9,6 +9,7 @@ import Alerts from "./screens/Alerts";
 import Events from "./screens/Events";
 import Profile from "./screens/Profile";
 import Privacy from "./screens/Privacy";
+import Details from "./screens/Details";
 
 declare global { interface Window { Telegram?: any; onTelegramAuth?: (u: any) => void } }
 export const tgApp = () => window.Telegram?.WebApp?.initData ? window.Telegram.WebApp : null;
@@ -46,11 +47,11 @@ export default function App() {
   const path = route.split("?")[0];
   const parts = path.split("/").filter(Boolean);
 
-  // first-time members: finish sign-up before private screens
-  const needsOnboarding = me && !me.onboarded && !["privacy", "jobs", "job", "events"].includes(parts[0]);
+  // D-28: signed-in members must submit verification details before private screens (browsing jobs/events stays public)
+  const needsDetails = me && !me.details_complete && !["privacy", "jobs", "job", "events"].includes(parts[0]);
 
   let screen;
-  if (needsOnboarding) screen = <Profile s={s} onboarding />;
+  if (needsDetails) screen = <Details s={s} first />;
   else switch (parts[0]) {
     case "job": screen = <Job ref_={parts[1]} s={s} />; break;
     case "post": screen = <Gate s={s}><Post s={s} /></Gate>; break;
@@ -58,6 +59,7 @@ export default function App() {
     case "alerts": screen = <Gate s={s}><Alerts s={s} /></Gate>; break;
     case "events": screen = parts[1] === "new" ? <Gate s={s}><Events s={s} create /></Gate> : <Events s={s} />; break;
     case "profile": screen = <Gate s={s}><Profile s={s} /></Gate>; break;
+    case "details": screen = <Gate s={s}><Details s={s} /></Gate>; break;
     case "privacy": screen = <Privacy s={s} />; break;
     default: screen = <Jobs s={s} />;
   }

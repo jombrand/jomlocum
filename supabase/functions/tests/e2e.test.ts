@@ -212,6 +212,17 @@ Contact: Dr Lim 012-345 6789`));
   assertEquals(exp.body.profile.display_name, "Aisyah");
   const ev = await call("POST", "/events", { title: "Endo Masterclass", organiser_name: "MDA", starts_at: "2027-01-10T01:00:00Z", fee_rm: 0, state_id: kl.id }, drAuth);
   assertEquals(ev.body.status, "pending_review");
+  // 12b. Web access details (D-28): validation, multi-role, MDC queued for admin check
+  const badDet = await call("POST", "/me/details", { full_name: "Dr Aisyah Rahman", workplace: "Klinik Senyum", phone: "0123456789", email: "a@b.my",
+    roles: [{ role: "dentist", years: 6 }] }, drAuth);
+  assertEquals(badDet.status, 400); assert(badDet.body.error.includes("MDC"), badDet.body.error);
+  const det = await call("POST", "/me/details", { full_name: "Dr Aisyah Rahman", workplace: "Klinik Senyum", phone: "012-345 6789", email: "aisyah@example.my",
+    mdc_no: "12345", roles: [{ role: "dentist", years: 6 }, { role: "clinic", years: 2 }] }, drAuth);
+  assertEquals(det.status, 200, JSON.stringify(det.body));
+  assert(det.body.details_complete && det.body.roles.length === 2 && det.body.phone === "+60123456789");
+  const patchPhone = await call("PATCH", "/me", { phone: "x" }, drAuth);
+  assertEquals((await call("GET", "/me", undefined, drAuth)).body.phone, "+60123456789", "phone only via /me/details");
+  assertEquals(patchPhone.status, 200);
   const unauth = await call("GET", "/me");
   assertEquals(unauth.status, 401);
 
