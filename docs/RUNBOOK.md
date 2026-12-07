@@ -84,3 +84,9 @@ curl "localhost:8787/dev/session?tg=<id>"                  # local session token
 3. Bots can't delete posts older than 48 h. When forwards are done, export all ids from `backfill_actions` (forwarded originals + deletes) to `delete_ids.txt`
    and the owner runs `python3 tools/admin_delete.py delete_ids.txt` on their own computer (their admin account, Telethon). Then delete `jomlocum_admin.session`.
 4. `select cron.unschedule('jl-backfill')`.
+
+## Members (D-34)
+- Admin DM commands: `/member <id|@user>` · `/ban <id|@user> [reason]` · `/unban` · `/mute <id> [hours]` · `/unmute` · `/joins` (open requests with ✅ ⛔ 🚫).
+- Auto: bots/spam declined; humans get role pick + tooth captcha; 3 strikes (R2/R4/R9) = ban; no answer in 24 h = declined (they can ask again).
+- `JOIN_DRY_RUN=false` turns join screening live independently of `INTAKE_DRY_RUN`.
+- Backlog (requests older than the bot): `python3 tools/join_backlog.py` (look) → `--apply`. Delete `jomlocum_admin.session` after.

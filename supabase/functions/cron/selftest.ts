@@ -23,7 +23,7 @@ export async function runSelftest(ctx: Ctx) {
   const blocked: string[] = [];
   const stub = new Tg("stub", async (url) => { blocked.push(String(url).split("/").pop() ?? "?"); throw new Error("selftest: Telegram calls are blocked"); });
   const topics = Object.fromEntries((await ctx.sql`select key, thread_id from tg_topics`).map((t) => [t.key, Number(t.thread_id)]));
-  const tctx: Ctx = { ...ctx, tg: stub, env: { ...ctx.env, INTAKE_DRY_RUN: true }, classifier: ctx.classifier };
+  const tctx: Ctx = { ...ctx, tg: stub, env: { ...ctx.env, INTAKE_DRY_RUN: true, JOIN_DRY_RUN: true }, classifier: ctx.classifier };
   const startId = Number((await ctx.sql`select coalesce(max(id), 0) m from moderation_log`)[0].m);
   const results = [];
   let i = 0;

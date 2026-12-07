@@ -15,7 +15,7 @@ const GROUP = -1001234567890;
 const ADMIN = 999;
 const env: Env = {
   TG_BOT_TOKEN: "1:TEST", TG_BOT_USERNAME: "JomLocumBot", TG_WEBHOOK_SECRET: "s", TG_GROUP_ID: GROUP, TG_GROUP_USERNAME: "malaysiadental",
-  TG_ADMIN_IDS: [ADMIN], SESSION_SECRET: "sess", CRON_SECRET: "c", INTAKE_DRY_RUN: false, WEB_URL: "https://app.test",
+  TG_ADMIN_IDS: [ADMIN], SESSION_SECRET: "sess", CRON_SECRET: "c", INTAKE_DRY_RUN: false, JOIN_DRY_RUN: false, WEB_URL: "https://app.test",
   PRIVACY_URL: "https://app.test/#/privacy", DB_URL: DB ?? "",
 };
 
@@ -189,13 +189,40 @@ APC valid until: 31/12/2027`));
 
   // 10b. Dry run: join requests + group posts are logged only — zero Telegram calls
   calls.length = 0;
-  ctx.env.INTAKE_DRY_RUN = true;
+  ctx.env.INTAKE_DRY_RUN = true; ctx.env.JOIN_DRY_RUN = true;
   await handleUpdate(ctx, { update_id: upd++, chat_join_request: { chat: { id: GROUP }, from: { id: 5101, is_bot: true, first_name: "x" }, user_chat_id: 5101, date: 0 } });
   await handleUpdate(ctx, groupMsg(clinic, 10, "Need locum dentist Sat 26/12 9-6 Puchong RM40/hr Klinik Senyum Dr Lim"));
-  ctx.env.INTAKE_DRY_RUN = false;
+  ctx.env.INTAKE_DRY_RUN = false; ctx.env.JOIN_DRY_RUN = false;
   assertEquals(calls.length, 0, "dry run touched Telegram: " + calls.map((c) => c.method).join(","));
   const [djr] = await sql`select status, reasons from join_requests where tg_user_id = 5101`;
   assertEquals(djr.status, "pending"); assert(djr.reasons.some((r: string) => r.startsWith("dry_run:")));
+
+  // 10c. D-34 member management: /joins → approve; /ban + /unban; unanswered challenge expires after 24 h
+  calls.length = 0;
+  const jUser = user(5301, "Farah");
+  await handleUpdate(ctx, { update_id: upd++, chat_join_request: { chat: { id: GROUP }, from: jUser, user_chat_id: jUser.id, date: 0 } });
+  const [jr1] = await sql`select id, status from join_requests where tg_user_id = 5301`;
+  assertEquals(jr1.status, "challenged");
+  await handleUpdate(ctx, dm(user(ADMIN, "Ame"), "/joins"));
+  const jl = lastTo(calls, ADMIN);
+  assert(btns(jl).some((b) => b.callback_data === `adm:jok:${jr1.id}`), "join listed with approve button");
+  await handleUpdate(ctx, cb(user(ADMIN, "Ame"), `adm:jok:${jr1.id}`, 88));
+  assert(calls.some((c) => c.method === "approveChatJoinRequest" && c.body.user_id === 5301));
+  assertEquals((await sql`select status from join_requests where id = ${jr1.id}`)[0].status, "approved");
+  await handleUpdate(ctx, dm(user(ADMIN, "Ame"), "/ban 5301 spam DMs"));
+  assert(calls.some((c) => c.method === "banChatMember" && c.body.user_id === 5301));
+  assertEquals((await sql`select reason from banned_tg_users where tg_user_id = 5301`)[0].reason, "spam DMs");
+  await handleUpdate(ctx, dm(user(ADMIN, "Ame"), "/unban 5301"));
+  assert(calls.some((c) => c.method === "unbanChatMember" && c.body.user_id === 5301));
+  assertEquals((await sql`select count(*)::int n from banned_tg_users where tg_user_id = 5301`)[0].n, 0);
+  await handleUpdate(ctx, dm(user(5302, "NotAdmin"), "/ban 5301"));
+  assertEquals((await sql`select count(*)::int n from banned_tg_users where tg_user_id = 5301`)[0].n, 0, "non-admin cannot ban");
+  const stale = user(5303, "Slow");
+  await handleUpdate(ctx, { update_id: upd++, chat_join_request: { chat: { id: GROUP }, from: stale, user_chat_id: stale.id, date: 0 } });
+  await sql`update join_requests set created_at = now() - interval '25 hours' where tg_user_id = 5303`;
+  const jt = await runTick(ctx);
+  assertEquals(jt.joins_expired, 1, JSON.stringify(jt));
+  assert(calls.some((c) => c.method === "declineChatJoinRequest" && c.body.user_id === 5303));
 
   // 11. Join request: bot declined; human passes captcha → approved
   calls.length = 0;

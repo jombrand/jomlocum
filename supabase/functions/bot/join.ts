@@ -10,7 +10,7 @@ export async function onJoinRequest(ctx: Ctx, req: Any) {
   const u = req.from;
   const [banned] = await ctx.sql`select 1 from banned_tg_users where tg_user_id = ${u.id}`;
   const s = screenJoin({ user: u, bio: req.bio, banned: !!banned });
-  if (ctx.env.INTAKE_DRY_RUN) {   // dry run: log the verdict only; never approve/decline/DM real joiners
+  if (ctx.env.JOIN_DRY_RUN) {   // dry run: log the verdict only; never approve/decline/DM real joiners
     await ctx.sql`insert into join_requests (chat_id, tg_user_id, user_chat_id, status, score, reasons)
         values (${req.chat.id}, ${u.id}, ${req.user_chat_id ?? null}, 'pending'::join_status, ${s.score}, ${[...s.reasons, "dry_run:" + s.verdict]})`;
     return;

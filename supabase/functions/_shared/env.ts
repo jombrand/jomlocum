@@ -9,7 +9,8 @@ export interface Env {
   SESSION_SECRET: string;
   CRON_SECRET: string;
   ANTHROPIC_API_KEY?: string;
-  INTAKE_DRY_RUN: boolean;      // true: classify + log only; never delete/post in the group
+  INTAKE_DRY_RUN: boolean;
+  JOIN_DRY_RUN: boolean;        // join screening: log only (default: same as INTAKE_DRY_RUN; set JOIN_DRY_RUN=false to go live first)      // true: classify + log only; never delete/post in the group
   WEB_URL: string;              // https://app.jomlocum.<domain>
   PRIVACY_URL: string;
   DB_URL: string;               // SUPABASE_DB_URL (pooler, transaction mode)
@@ -32,6 +33,7 @@ export function loadEnv(get: (k: string) => string | undefined = (k) => Deno.env
     CRON_SECRET: get("CRON_SECRET") ?? req("TG_WEBHOOK_SECRET"),
     ANTHROPIC_API_KEY: get("ANTHROPIC_API_KEY"),
     INTAKE_DRY_RUN: (get("INTAKE_DRY_RUN") ?? "true") !== "false",
+    JOIN_DRY_RUN: (get("JOIN_DRY_RUN") ?? get("INTAKE_DRY_RUN") ?? "true") !== "false",
     WEB_URL: (get("WEB_URL") ?? "https://app.example.com").replace(/\/$/, ""),
     PRIVACY_URL: get("PRIVACY_URL") ?? "https://app.example.com/#/privacy",
     DB_URL: get("SUPABASE_DB_URL") ?? req("DB_URL"),

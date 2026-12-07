@@ -2,6 +2,7 @@
 //  ?job=tick  (*/15 min): expire listings, sync dirty cards (F5), flush alerts, delete temp bot replies, review prompts
 //  ?job=setup&phase=probe|bot|group: Telegram setup server-side (_shared/setup.ts)
 //  ?job=daily (17:00 UTC = 01:00 MYT): APC expiry downgrade, events calendar refresh, event card sync
+import { expireJoins } from "../bot/members.ts";
 import { runBackfillMove } from "./backfill_move.ts";
 import { type Ctx, syncCard, flushAlerts, syncEvent, refreshCalendar } from "../_shared/service.ts";
 import { kb } from "../_shared/tg.ts";
@@ -14,6 +15,7 @@ export async function runTick(ctx: Ctx) {
   const dirty = await ctx.sql`select ref from listings where tg_message_id is not null and card_synced_at is null limit 100`;
   for (const d of dirty) await syncCard(ctx, d.ref);
   const alerts = await flushAlerts(ctx, 300);
+  const joinsExpired = await expireJoins(ctx);
   const trash = await ctx.sql`delete from tg_cleanup where delete_after < now() returning chat_id, message_id`;
   for (const t of trash) await ctx.tg.del(Number(t.chat_id), Number(t.message_id));
   // review prompts: accepted applications whose last slot date has passed
@@ -31,7 +33,7 @@ export async function runTick(ctx: Ctx) {
     if (a.po_ok) await ctx.tg.send(Number(a.po_tg), `How was the locum for <b>${a.ref}</b>? Rate them:`, { reply_markup: stars() });
     await ctx.sql`update applications set review_prompted_at = now() where id = ${a.id}`;
   }
-  return { expired, synced: dirty.length, alerts, cleaned: trash.length, review_prompts: due.length };
+  return { expired, synced: dirty.length, alerts, cleaned: trash.length, review_prompts: due.length, joins_expired: joinsExpired };
 }
 
 export async function runDaily(ctx: Ctx) {

@@ -1,4 +1,5 @@
 // Telegram update router. Stateless: per-user step in bot_state. Every DM screen = buttons first (non-tech users).
+import { memberCallback, memberCommand } from "./members.ts";
 import { kb } from "../_shared/tg.ts";
 import { esc, renderCard, cardKeyboard } from "../_shared/card.ts";
 import { CONSENT_Q, NOTICE_VERSION, PRIVACY_SHORT, SEGMENTS, WELCOME, R_REPLY } from "../_shared/copy.ts";
@@ -110,6 +111,9 @@ async function onPrivate(ctx: Ctx, msg: Any) {
       case "/queue": case "/stats": case "/verify":
         if (!ctx.env.TG_ADMIN_IDS.includes(tgId)) return;
         return await adminCommand(ctx, tgId, cmd, arg);
+      case "/member": case "/ban": case "/unban": case "/mute": case "/unmute": case "/joins":
+        if (!ctx.env.TG_ADMIN_IDS.includes(tgId)) return;
+        return await memberCommand(ctx, tgId, cmd, arg);
       default: return await showMenu(ctx, p);
     }
   }
@@ -409,6 +413,8 @@ async function onAdminCallback(ctx: Ctx, cq: Any, parts: string[]) {
   if (!ctx.env.TG_ADMIN_IDS.includes(tgId)) return void await ctx.tg.answer(cq.id, "Admins only.");
   const [, action, id, code] = parts;
   const chat = cq.message.chat.id, mid = cq.message.message_id;
+  const m = await memberCallback(ctx, tgId, action, id);
+  if (m !== null) return void await ctx.tg.edit(chat, mid, m);
   if (action === "ok") {
     const [l] = await ctx.sql`select id from listings where ref = ${id} and status = 'pending_review'`;
     if (l) { await publishListing(ctx, l.id); await audit(ctx, `admin:${tgId}`, "approve", "listing", id); }
