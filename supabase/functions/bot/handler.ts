@@ -280,8 +280,11 @@ async function startApply(ctx: Ctx, p: Profile, ref: string) {
       { reply_markup: { keyboard: [[{ text: "📞 Share my number", request_contact: true }]], resize_keyboard: true, one_time_keyboard: true } });
   }
   try {
-    await applyToListing(ctx, ref, p);
-    await ctx.tg.send(tgId, `✅ Sent to the poster of <b>${ref}</b>.\nIf they accept, you'll get their contact here.`, { reply_markup: MENU(ctx.env) });
+    const { delivered } = await applyToListing(ctx, ref, p);
+    await ctx.tg.send(tgId, delivered
+      ? `✅ Sent to the poster of <b>${ref}</b>.\nIf they accept, you'll get their contact here.`
+      : `✅ Applied to <b>${ref}</b>.\nThe poster hasn't connected to this bot yet, so we've notified them in the group. If they accept, you'll get their contact here.`,
+      { reply_markup: MENU(ctx.env) });
   } catch (e) {
     await ctx.tg.send(tgId, esc(friendly(e)));
   }

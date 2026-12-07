@@ -193,21 +193,37 @@ export async function flushAlerts(ctx: Ctx, limit = 200): Promise<number> {
 }
 
 // ───────── applications (bot relay) ─────────
-export async function applyToListing(ctx: Ctx, ref: string, applicant: Profile, message?: string): Promise<{ id: string }> {
-  const [l] = await ctx.sql`select id, poster_id, kind from listings where ref = ${ref}`;
+export async function applyToListing(ctx: Ctx, ref: string, applicant: Profile, message?: string): Promise<{ id: string; delivered: boolean }> {
+  const [l] = await ctx.sql`select id, poster_id, kind, tg_message_id, tg_thread_id, applicant_nudged_at from listings where ref = ${ref}`;
   if (!l) throw Object.assign(new Error("Listing not found."), { code: "P0001" });
   const [a] = await ctx.sql`insert into applications (listing_id, applicant_id, message) values (${l.id}, ${applicant.id}, ${message ?? null})
                             on conflict (listing_id, applicant_id) do nothing returning id`;
   if (!a) throw Object.assign(new Error("You have already applied to this listing."), { code: "P0001" });
-  const [poster] = await ctx.sql`select tg_user_id, tg_started_bot from profiles where id = ${l.poster_id}`;
+  const [poster] = await ctx.sql`select tg_user_id, tg_started_bot, display_name from profiles where id = ${l.poster_id}`;
   const summary = applicantSummary(applicant);
+  let delivered = false;
   if (poster?.tg_started_bot) {
-    await ctx.tg.send(Number(poster.tg_user_id),
+    const r = await ctx.tg.send(Number(poster.tg_user_id),
       `📥 <b>New ${l.kind === "available" ? "clinic interest" : "applicant"} for ${ref}</b>\n\n${summary}${message ? `\n💬 ${esc(message)}` : ""}\n\nAccept to share contact details with each other.`,
       { reply_markup: kb([[{ text: "✅ Accept", data: `acc:${a.id}` }, { text: "❌ Decline", data: `dec:${a.id}` }],
         [{ text: "📋 All applicants", url: `${ctx.env.WEB_URL}/#/my` }]]) });
+    delivered = !!r.ok;
+    if (r.error_code === 403) await ctx.sql`update profiles set tg_started_bot = false where id = ${l.poster_id}`;
   }
-  return a as { id: string };
+  // Poster never started the bot (or blocked it): one group nudge under the card, max 1 per 12 h, auto-deleted after 12 h.
+  if (!delivered && poster?.tg_user_id && l.tg_message_id &&
+      (!l.applicant_nudged_at || Date.now() - new Date(l.applicant_nudged_at).getTime() > 12 * 3600_000)) {
+    const [{ n }] = await ctx.sql`select count(*)::int n from applications where listing_id = ${l.id} and status in ('applied','shortlisted')`;
+    const r = await ctx.tg.send(ctx.env.TG_GROUP_ID,
+      `📥 <a href="tg://user?id=${poster.tg_user_id}">${esc(poster.display_name ?? "Poster")}</a>, ${n} ${n === 1 ? "person has" : "people have"} applied to <b>${ref}</b>. Tap below to see them privately.`,
+      { message_thread_id: l.tg_thread_id ? Number(l.tg_thread_id) : undefined, reply_parameters: { message_id: Number(l.tg_message_id), allow_sending_without_reply: true },
+        disable_notification: false, reply_markup: kb([[{ text: "📩 See applicants", url: `https://t.me/${ctx.env.TG_BOT_USERNAME}?start=mg_${ref}` }]]) });
+    if (r.ok && r.result) {
+      await ctx.sql`update listings set applicant_nudged_at = now() where id = ${l.id}`;
+      await scheduleDelete(ctx, ctx.env.TG_GROUP_ID, r.result.message_id, 12 * 3600);
+    }
+  }
+  return { id: a.id, delivered };
 }
 
 export function applicantSummary(p: Partial<Profile>): string {

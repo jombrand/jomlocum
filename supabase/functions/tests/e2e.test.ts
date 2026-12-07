@@ -100,7 +100,13 @@ Contact: Dr Lim 012-345 6789`));
   await handleUpdate(ctx, cb(dr, `ap:${ref}`));
   assert(lastTo(calls, dr.id)!.body.text.includes("APC expiry"));
   await handleUpdate(ctx, dm(dr, "31/12/2027"));
-  assert(lastTo(calls, dr.id)!.body.text.includes("Sent to the poster"), lastTo(calls, dr.id)!.body.text);
+  assert(lastTo(calls, dr.id)!.body.text.includes("notified them in the group"), lastTo(calls, dr.id)!.body.text);
+  const nudge = calls.find((c) => c.method === "sendMessage" && c.body.reply_parameters && String(c.body.text).includes(ref));
+  assert(nudge, "poster nudged in group under the card");
+  assert(nudge!.body.text.includes(`tg://user?id=${clinic.id}`) && btns(nudge).some((b) => b.url?.includes(`start=mg_${ref}`)), "nudge mentions poster + deep link");
+  assert(!String(nudge!.body.text).includes("345 6789"), "no contact in nudge");
+  const [{ applicant_nudged_at }] = await sql`select applicant_nudged_at from listings where ref = ${ref}`;
+  assert(applicant_nudged_at, "nudge throttle stamped");
 
   // 5. Clinic taps deep link → onboards → sees listing + applicant → accepts → contacts exchanged
   calls.length = 0;
