@@ -6,7 +6,6 @@
 | Topic | Who posts | Content |
 |---|---|---|
 | 📌 Rules & How to Post | admin | pinned rules (`copy.ts PINNED_RULES`) |
-| 📰 Locum & Vacancies | bot | mirror of every V + P card (edited together) |
 | ✍️ Post Locum Job Listings | **members** | locum openings, any format or pinned template → V card; raw deleted |
 | 🦷 Find Dentist Locum Jobs | bot (closed to members, D-38) | V cards (dentist) |
 | 🧑‍⚕️ Find DSA Locum Jobs | bot (closed to members, D-38) | V cards (DSA) |

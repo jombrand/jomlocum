@@ -67,7 +67,6 @@ Copy the pinned template in each topic, fill it in, send. The bot turns it into 
 <b>Dentists &amp; DSAs</b>
 • Find locum jobs → 🦷 Find Dentist Locum Jobs · 🧑‍⚕️ Find DSA Locum Jobs
 • Permanent / part-time jobs → 📋 View Hiring Listings
-• Everything in one feed → 📰 Locum &amp; Vacancies
 • Free for a locum? → <b>🙋 Available to Work (Promote Yourself)</b>
 Tap ✋ Apply on any card. The clinic gets your profile and shares contact details when they accept. Turn on 🔔 Job Alerts in the bot to get matching jobs by DM.
 
@@ -143,7 +142,6 @@ export function directory(link: (key: string) => string, bot: string): string {
 ${a("dentist", "🦷 Find Dentist Locum Jobs")}
 ${a("dsa", "🧑‍⚕️ Find DSA Locum Jobs")}
 ${a("hiring", "📋 View Hiring Listings")}: permanent and part-time jobs
-${a("feed", "📰 Locum & Vacancies")}: every listing in one place
 ${a("locums", "🙋 Available to Work")}: post your availability
 
 <b>Hiring</b>

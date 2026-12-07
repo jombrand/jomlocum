@@ -52,7 +52,7 @@ Deno.test({ name: "e2e: onboarding → intake → card → alert → apply → a
   await sql`insert into tg_topics values ('intake', ${GROUP}, 10, '✍️ Post Locum Job Listings'), ('dentist', ${GROUP}, 11, '🦷 Find Dentist Locum Jobs'),
             ('dsa', ${GROUP}, 12, '🧑‍⚕️ Find DSA Locum Jobs'), ('hiring', ${GROUP}, 13, '📋 View Hiring Listings'), ('events', ${GROUP}, 14, '📅 Dental Events'),
             ('hiring_post', ${GROUP}, 15, '💼 Post Hiring Ads'), ('locums', ${GROUP}, 16, '🙋 Available to Work (Promote Yourself)'),
-            ('feed', ${GROUP}, 17, '📰 Locum & Vacancies'), ('promos', ${GROUP}, 18, '🛍 Suppliers New Catalog & Promos')`;
+            ('promos', ${GROUP}, 18, '🛍 Suppliers New Catalog & Promos')`;
   const [sel] = await sql`select id from regions where slug = 'selangor' and level = 1`;
 
   // 1. Dentist onboards via bot: /start → consent ×3 → segment → state → alert auto-created → shares phone
@@ -84,8 +84,7 @@ Contact: Dr Lim 012-345 6789`));
   assert(card!.body.text.includes("🟢 OPEN") && card!.body.text.includes("Klinik Pergigian Senyum"), card!.body.text);
   assert(!card!.body.text.includes("345 6789"), "phone stripped from card (Phase B)");
   const ref = /V\d{4}/.exec(card!.body.text)![0];
-  const mirror = calls.find((c) => c.method === "sendMessage" && c.body.message_thread_id === 17);
-  assert(mirror?.body.text.includes(ref), "card mirrored in 📰 Locum & Vacancies");
+  assertEquals(calls.filter((c) => c.method === "sendMessage" && String(c.body.text).includes(ref) && String(c.body.text).includes("🟢 OPEN") && c.body.chat_id === GROUP).length, 1, "one card only (📰 feed dropped)");
   const ping = calls.find((c) => c.method === "sendMessage" && c.body.message_thread_id === 10);
   assert(btns(ping).some((b) => b.url?.includes(`start=mg_${ref}`)), "poster deep link");
   const [conduct] = await sql`select basis from consent_log c join profiles p on p.id = c.profile_id where p.tg_user_id = ${clinic.id}`;
@@ -181,7 +180,7 @@ Contact: Dr Lim 012-345 6789`));
   await handleUpdate(ctx, groupMsg(dr, 11, "anyone know a good lab?"));
   assert(calls.some((c) => c.method === "deleteMessage"));
 
-  // 9c. 🙋 Available to Work: template post → A card in the same topic, not mirrored to the feed
+  // 9c. 🙋 Available to Work: template post → A card in the same topic
   calls.length = 0;
   await handleUpdate(ctx, groupMsg(dr, 16, `AVAILABLE FOR LOCUM
 Role: Dentist
@@ -193,7 +192,6 @@ Rate: RM45/hr
 APC valid until: 31/12/2027`));
   const aCard = calls.find((c) => c.method === "sendMessage" && c.body.message_thread_id === 16 && /AVAILABLE TO WORK/.test(c.body.text));
   assert(aCard, "A card in Available to Work: " + JSON.stringify(calls.map((c) => [c.method, c.body.message_thread_id, String(c.body.text ?? "").slice(0, 60)])));
-  assert(!calls.some((c) => c.method === "sendMessage" && c.body.message_thread_id === 17), "A cards are not mirrored");
 
   // 9d. 🛍 Promo: queued for admin → approve → posted in promos topic with ref S0001
   calls.length = 0;

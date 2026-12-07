@@ -36,12 +36,13 @@ Deno.test({ name: "setup group phase: General directory + legacy moved notice, i
   assert(!calls.some((c) => c.method === "hideGeneralForumTopic"));
   const dir = calls.find((c) => c.method === "sendMessage" && /Where to go/.test(c.body.text));
   assert(dir && dir.body.message_thread_id === undefined, "directory goes to General");
-  assert(dir.body.text.includes("https://t.me/malaysiadental/444"), "feed adopted from legacy 444");
+  assert(!dir.body.text.includes("Locum & Vacancies") && !dir.body.text.includes("/444"), "📰 feed dropped (owner, 7 Dec)");
   assert(calls.some((c) => c.method === "closeForumTopic" && c.body.message_thread_id === 486));
   // D-33 icons: open topics get one, closed (rules/feed/legacy) get none, no icon reused
   const ic = (name: RegExp) => [...calls].reverse().find((c) => /ForumTopic$/.test(c.method) && name.test(c.body.name ?? ""))?.body.icon_custom_emoji_id;
   assertEquals([ic(/Post Locum/), ic(/Post Hiring/), ic(/Dental Events/), ic(/Suppliers/)], ["e1", "e2", "e3", "e4"]);
-  assert(!ic(/Rules/) && !ic(/Locum & Vacancies/), "closed topics: no icon");
+  assert(!ic(/Rules/), "closed topics: no icon");
+  assert(!calls.some((c) => c.method === "createForumTopic" && /Locum & Vacancies/.test(c.body.name)), "no 📰 topic created");
   // D-38: 🦷 / 🧑‍⚕️ / 📋 closed to members (view-only) + signpost pin pointing to ✍️ / 💼; no template there
   const tids = Object.fromEntries((await sql`select key, thread_id from tg_topics`).map((t) => [t.key, Number(t.thread_id)]));
   for (const k of ["dentist", "dsa", "hiring"]) {

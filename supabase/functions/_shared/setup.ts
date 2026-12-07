@@ -10,7 +10,6 @@ import { directory, movedNotice, viewOnlyNotice, PINNED_RULES, TEMPLATES } from 
 // D-29 (owner, 7 Dec 2026). open = members may post; aliases = legacy names to adopt instead of creating a duplicate.
 export const TOPICS = [
   { key: "rules", name: "📌 Rules & How to Post", color: 16766590, closed: true, aliases: ["rules"] },
-  { key: "feed", name: "📰 Locum & Vacancies", color: 7322096, closed: true, aliases: ["locum & vacancies", "locum and vacancies", "locum & vacancy", "locums & vacancies"] },
   { key: "intake", name: "✍️ Post Locum Job Listings", color: 9367192, closed: false, aliases: ["post locum job listings", "post your listing"] },
   { key: "dentist", name: "🦷 Find Dentist Locum Jobs", color: 7322096, closed: true, view: true, aliases: ["find dentist locum jobs", "dentist locum"] },
   { key: "dsa", name: "🧑‍⚕️ Find DSA Locum Jobs", color: 13338331, closed: true, view: true, aliases: ["find dsa locum jobs", "dsa locum"] },
