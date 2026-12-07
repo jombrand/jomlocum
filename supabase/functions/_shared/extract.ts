@@ -185,7 +185,7 @@ export function extractTime(text: string): { part: DayPart; start?: string; end?
   return { part: "custom" };
 }
 
-const DSA_RE = /\b(pembantu (?:klinik|pergigian)(?: gigi)?|dsa|dental (surgery )?assistants?|dental nurses?|chairside assistants?|clinic assistants?)\b/i;
+const DSA_RE = /\b(pembantu (?:perawat )?(?:klinik|pergigian)(?: gigi| pergigian)?|dsa|dental (surgery )?assistants?|dental nurses?|chairside assistants?|clinic assistants?)\b/i;
 const DENTIST_RE = /\b(dentists?|dental officers?|dental surgeons?|gdp|specialists?|orthodontists?|endodontists?|periodontists?|prosthodontists?|oral surgeons?|locum dr|dr\.? locum)\b/i;
 const SPECIALTIES = ["orthodontist", "endodontist", "periodontist", "prosthodontist", "oral surgeon", "paediatric", "pedodontist", "implantologist"];
 
@@ -217,7 +217,7 @@ export function extractClinic(text: string): string | undefined {
   const loose = /\b([A-Z][A-Za-z]+(?:DENTAL|Dental))\s+(?:KLINIK|Klinik|CLINIC|Clinic)(?:\s+[A-Z][A-Za-z]+){0,4}/.exec(text);   // "UNIDENTAL KLINIK BANDAR SERI PUTRA"
   const pick = named?.[1] ?? lab ?? loose?.[0];
   if (!pick) return undefined;
-  return pick.replace(/\s+(?:is|at|in|@|looking|needs?|hiring|urgently).*$/i, "").trim().slice(0, 60);
+  return pick.replace(/^KP\s+/i, "Klinik Pergigian ").replace(/\s+(?:is|at|in|@|looking|needs?|hiring|urgently).*$/i, "").trim().slice(0, 60);
 }
 
 export function extractContact(text: string): string | undefined {
@@ -248,7 +248,8 @@ export function extract(raw: string, ref = new Date()): Extracted {
     ...place,
     ...extractRate(text),
     slots: dates.slice(0, 31).map((date) => ({ date, ...time })),
-    requirements: req?.trim(),
+    requirements: [req?.trim(), /\bvalid\s+apc\b|\bapc\s+(?:required|needed|valid)\b/i.test(text) && !/apc/i.test(req ?? "") ? "Valid APC required" : undefined]
+      .filter(Boolean).join(" · ") || undefined,
   };
 }
 

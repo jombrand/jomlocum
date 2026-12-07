@@ -21,7 +21,7 @@ const MYKAD = /(?<![\d+\/])\b(?!601\d{9}\b)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\
 const SPAM = /\b(crypto|bitcoin|btc|usdt|forex|binary option|investment|invest now|passive income|earn rm|side income|mlm|loan|pinjaman|casino|betting|judi|togel|4d|slot game|airdrop|giveaway|followers|sugar ?(daddy|baby)|onlyfans|escort|vpn|netflix|seo services?|click here|join my channel)\b/i;
 const NON_DENTAL = /\b(gp|general practitioner|medical officer|resident doctor|medical doctor|doktor perubatan|pharmacist|pharmacy|aesthetic doctor|physiotherap|nurse(?! dental)|veterinar|beautician)\b/i;
 const DENTAL = /\b(dental|dentist|dsa|locum|klinik pergigian|pergigian|gigi|clinic|klinik|scaling|ortho|endo|crown|denture|chairside|surgery assistant)\b/i;
-const DISCRIM = /\b((malay|chinese|indian|bumiputera?|muslim|non[- ]?muslim|christian)\s+(only|preferred|candidates? only))\b|\b((female|male|lady|ladies|women|men|girls?|boys?)\s+(only|preferred))\b|\b(single|unmarried|not married)\b/i;
+const DISCRIM = /\b((malay|chinese|indian|bumiputera?|muslim|non[- ]?muslim|christian)\s+(only|preferred|candidates? only))\b|\b(single|unmarried|not married)\b/i;
 const ABUSE = /\b(bodoh|babi|sial|fuck|shit|bastard|stupid)\b/i;
 const PATIENT = /\b(patient\s+(name|ic|details)|nama pesakit|x-?ray of|case photo)\b/i;
 
@@ -76,6 +76,8 @@ function ruleDecision(pre: Prefilter, x: Extracted): { decision: Decision; code?
   if (pre.hits.includes("non_dental")) return { decision: "reject", code: "R1", confidence: 0.86, flags: ["non_dental"] };
   if (pre.hits.includes("no_dental_terms") && !x.role_needed) return { decision: "review", confidence: 0.5, flags: ["off_topic?"] };
   // dates + a rate at a dental clinic with no "locum"/role word ("8,9,10 december / RM35/hr / KLINIK PERGIGIAN …") → human, not R10
+  // clinic sale / takeover / equipment ads: not a job, but allowed after admin approval (D-30)
+  if (/\b(for sale|untuk dijual|dijual|takeover|take over|clinic sale|jual klinik)\b/i.test(pre.redacted)) return { decision: "review", confidence: 0.6, flags: ["clinic_sale"] };
   if (!x.kind && !x.role_needed && x.slots.length && (x.rate_amount_sen || x.rate_percent)) return { decision: "review", confidence: 0.6, flags: ["listing_without_role?"] };
   if (!x.kind && !x.role_needed) return { decision: "reject", code: "R10", confidence: 0.85, flags: ["not_a_listing"] };
   return { decision: "approve", confidence: 0.9, flags: [] };

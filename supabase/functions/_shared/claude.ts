@@ -14,7 +14,8 @@ Decide:
   R1 not dental (GP, medical, pharmacy, aesthetics, unrelated)
   R2 spam, promotion, investment, product or service advertising
   R4 contains patient data or identity-card numbers
-  R5 discriminatory requirement by race, religion, gender or marital status (language requirements are allowed)
+  R5 discriminatory requirement by race, religion or marital status (language and gender preferences, e.g. "female DSA", are allowed)
+- clinic for sale / takeover ads: decision review (admin approves), never reject
   R6 offers a dental student or GAP/NDOP graduate as a practising dentist
   R7 misleading, hoax or scam signs (upfront fees, fake clinic, too-vague with pressure tactics)
   R9 abusive or offensive language

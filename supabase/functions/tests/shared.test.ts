@@ -100,7 +100,8 @@ Deno.test("prefilter: strips phone/wa/email; MyKad hard R4; spam R2", () => {
   assertEquals(prefilter("WhatsApp https://wa.me/601112345678 or +60123456789 or 601234567890").hardReject, undefined);
   assertEquals(prefilter("Earn RM5000 passive income with crypto!").hardReject, "R2");
   assert(prefilter("Chinese speaking preferred").hits.includes("discrim") === false);
-  assert(prefilter("Female only, Malay preferred").hits.includes("discrim"));
+  assert(prefilter("Female only, Malay preferred").hits.includes("discrim"));   // race part
+  assert(!prefilter("Female only").hits.includes("discrim"));
 });
 
 Deno.test("moderate: rules path approves complete post; rejects non-dental", async () => {
@@ -111,7 +112,8 @@ Deno.test("moderate: rules path approves complete post; rejects non-dental", asy
   const g = await moderateListing("Locum GP needed at Klinik Kesihatan, RM60/hr", { now: REF });
   assertEquals(g.decision, "reject"); assertEquals(g.code, "R1");
   const d = await moderateListing("Locum dentist KL 12 Dec RM40/hr, female only", { now: REF });
-  assertEquals(d.code, "R5");
+  assert(d.code !== "R5");   // D-30: gender preference allowed
+  assertEquals((await moderateListing("Locum dentist KL 12 Dec RM40/hr, Malay only", { now: REF })).code, "R5");
 });
 
 Deno.test("moderate: classifier merge; R8 and rate flags ignored; low conf → review", async () => {
@@ -276,7 +278,7 @@ Deno.test("backfill regressions 4: postcode beats town, gazetteer gaps, year ≠
 Deno.test("backfill regressions 5: written state beats postcode; 'KP' = Klinik Pergigian", () => {
   assertEquals(findPlace("Jalan Sibu, Taman Wahyu, 68100, WP Kuala Lumpur.").state, "Kuala Lumpur");
   assertEquals(findPlace("Klinik Pergigian Kheng Cheras , Selangor\nDATARAN C180, 43200 Cheras").state, "Selangor");
-  assertEquals(extract("URGENT LOCUM DENTIST NEEDED\n📍KP Dentaloft Jade Hills, Kajang").clinic_name, "KP Dentaloft Jade Hills");
+  assertEquals(extract("URGENT LOCUM DENTIST NEEDED\n📍KP Dentaloft Jade Hills, Kajang").clinic_name, "Klinik Pergigian Dentaloft Jade Hills");
 });
 
 Deno.test("backfill regressions 6: 'valid APC needed for 27/11/26', spaced dates, Cybersouth/Senawang", () => {
@@ -286,4 +288,16 @@ Deno.test("backfill regressions 6: 'valid APC needed for 27/11/26', spaced dates
   assertEquals(extract("AVAILABLE FOR LOCUM\nAPC valid until: 31/12/2027\nDate: 5/12", ref).slots.map((s) => s.date), ["2026-12-05"]);
   assertEquals(extract("LOCUM DSA\n14 / 11 / 2026 (9am - 5pm)", ref).slots[0]?.date, "2026-11-14");
   assertEquals(findPlace("Klinik Pergigian DENTES Cybersouth").state, "Selangor");
+});
+
+Deno.test("owner revisions D-30: gender preference OK, clinic sale → admin review, KP = Klinik Pergigian, valid APC → requirements", async () => {
+  const ref = new Date("2026-11-26T00:00:00Z");
+  const f = await moderateListing("We Are Hiring Dental Surgery Assistant (Female only)\nKlinik Pergigian Suriani, Ampang\nGaji RM1800", { now: ref });
+  assert(f.decision !== "reject" && !f.flags.includes("discriminatory"), JSON.stringify(f));
+  assertEquals((await moderateListing("Chinese only DSA\nKlinik Pergigian X, Ampang\nGaji RM1800", { now: ref })).code, "R5");
+  const s = await moderateListing("🏢 KLINIK PERGIGIAN UNTUK DIJUAL DI KEMAMAN, TERENGGANU\nLokasi: Taman Chukai Utama", { now: ref });
+  assertEquals([s.decision, s.flags.includes("clinic_sale")], ["review", true]);
+  assertEquals(extract("LOCUM DENTIST\n📍KP Dentaloft Jade Hills, Kajang", ref).clinic_name, "Klinik Pergigian Dentaloft Jade Hills");
+  assertEquals(extract("PEMBANTU PERAWAT PERGIGIAN TETAP DIPERLUKAN", ref).role_needed, "dsa");
+  assertEquals(extract("URGENT Dental locum with valid APC needed for 27/11/26 at Klinik Pergigian Prima Senawang", ref).requirements, "Valid APC required");
 });

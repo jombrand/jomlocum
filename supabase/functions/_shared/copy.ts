@@ -6,7 +6,7 @@ export const R_REPLY: Record<string, string> = {
   R2: "Advertising, promotions and links are not allowed here. For supplier or event promotion, contact the admin.",
   R3: "Your post is missing some details. Please add the role, date, location and rate.",
   R4: "Please do not share patient details or identity card numbers. Your post was removed to protect privacy.",
-  R5: "Job requirements cannot be based on race, religion, gender or marital status. Language requirements are fine.",
+  R5: "Job requirements cannot be based on race, religion or marital status. Language and gender preferences are fine.",
   R6: "Dental students and GAP/NDOP graduates cannot be offered as practising dentists.",
   R7: "Your post looks unclear or risky. An admin will contact you if needed.",
   R8: "This looks like a repeat of a listing that is still open. Please edit your existing listing instead.",
@@ -77,7 +77,7 @@ Courses, CPD and events → 📅 Dental Events (submit with /event in the bot).
 1. Dental only. No GP, pharmacy or aesthetics posts.
 2. No spam, links or promotions outside 🛍 Suppliers. No investment or crypto posts.
 3. No patient details or IC numbers.
-4. No requirements based on race, religion, gender or marital status. Language requirements are fine.
+4. No requirements based on race, religion or marital status. Language and gender preferences are fine.
 5. Rate or salary must include a number. The amount is your choice.
 6. Be respectful. Repeated breaks = removal.
 
