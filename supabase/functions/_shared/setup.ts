@@ -45,6 +45,9 @@ export async function runSetup(tg: Tg, sql: Sql, o: SetupOpts) {
   if (out.missing_rights.length) log.push(`⚠ make @${me.result.username} admin with: ${out.missing_rights.join(", ")}`);
   if (!out.group.is_forum) log.push("⚠ turn on Topics in the group");
   if (!out.group.join_by_request) log.push("⚠ turn on Approve new members");
+  const wi = await tg.call<Any>("getWebhookInfo");
+  out.webhook = wi.ok ? { url: wi.result.url, pending: wi.result.pending_update_count, last_error: wi.result.last_error_message ?? null,
+    last_error_at: wi.result.last_error_date ? new Date(wi.result.last_error_date * 1000).toISOString() : null } : null;
   if (o.phase === "probe") { out.ok = true; return out; }
 
   // ── bot phase: invisible to the group

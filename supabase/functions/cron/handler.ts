@@ -6,6 +6,7 @@ import { type Ctx, syncCard, flushAlerts, syncEvent, refreshCalendar } from "../
 import { kb } from "../_shared/tg.ts";
 import { json } from "../_shared/db.ts";
 import { runSetup, type Phase } from "../_shared/setup.ts";
+import { runSelftest } from "./selftest.ts";
 
 export async function runTick(ctx: Ctx) {
   const [{ fn_expire_listings: expired }] = await ctx.sql`select fn_expire_listings()`;
@@ -43,6 +44,7 @@ export async function runDaily(ctx: Ctx) {
 export async function handleCron(ctx: Ctx, req: Request) {
   if (req.headers.get("x-cron-secret") !== ctx.env.CRON_SECRET) return new Response("forbidden", { status: 403 });
   const job = new URL(req.url).searchParams.get("job") ?? "tick";
+  if (job === "selftest") return json(await runSelftest(ctx));
   if (job === "setup") {
     const q = new URL(req.url).searchParams;
     const base = (Deno.env.get("SUPABASE_URL") ?? "").replace(/\/$/, "");
