@@ -7,15 +7,14 @@ concurrency: { group: pages, cancel-in-progress: true }
 jobs:
   build:
     runs-on: ubuntu-latest
-    if: ${{ vars.VITE_API_URL != '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - run: cd web && npm ci && npm run build
         env:
-          VITE_API_URL: ${{ vars.VITE_API_URL }}
-          VITE_BOT_USERNAME: ${{ vars.VITE_BOT_USERNAME }}
+          VITE_API_URL: ${{ vars.VITE_API_URL || 'https://zrfgvwlnnnfthlpajldr.supabase.co/functions/v1/api' }}
+          VITE_BOT_USERNAME: ${{ vars.VITE_BOT_USERNAME || 'JomLocumBot' }}
           VITE_GROUP_USERNAME: ${{ vars.VITE_GROUP_USERNAME || 'malaysiadental' }}
       - uses: actions/upload-pages-artifact@v3
         with: { path: web/dist }
