@@ -18,9 +18,17 @@ export const TOPICS = [
   { key: "hiring_post", name: "💼 Post Hiring Ads", color: 16749490, closed: false, aliases: ["post hiring ads", "post hiring ads (dental)"] },
   { key: "hiring", name: "📋 View Hiring Listings", color: 16749490, closed: false, aliases: ["view hiring listings", "hiring ads"] },
   { key: "promos", name: "🛍 Suppliers New Catalog & Promos", color: 16478047, closed: false, aliases: ["suppliers new catalog & promos", "suppliers new catalog and promos"] },
-  { key: "events", name: "📅 Dental Events", color: 16478047, closed: true, aliases: ["dental events", "upcoming dental events"] },
+  { key: "events", name: "📅 Dental Events", color: 16478047, closed: false, aliases: ["dental events", "upcoming dental events"] },
 ];
 /** Legacy topics to close (merged elsewhere). */
+// D-33 topic icons (open topics only; closed topics get none). First emoji Telegram offers as a topic icon wins.
+export const ICONS: Record<string, string[]> = {
+  intake: ["✍", "📝", "✏", "📣"], dentist: ["🦷", "🩺", "👨‍⚕", "💉", "🔎"], dsa: ["🧑‍⚕", "👩‍⚕", "💉", "🩺", "🧪"],
+  locums: ["🙋", "🙋‍♀", "👋", "⭐", "🔥"], hiring_post: ["💼", "📣", "📢", "📌"], hiring: ["📋", "🗂", "📁", "📊", "💼"],
+  promos: ["🛍", "🛒", "🎁", "💰"], events: ["📅", "📆", "🎓", "🎉"],
+};
+const plain = (e: string) => e.replace(/\uFE0F/g, "");
+
 export const CLOSE_LEGACY = [/dental courses/i];
 export const norm = (n: string) => n.normalize("NFKD").replace(/[^\p{L}\p{N}&() ]/gu, "").replace(/\s+/g, " ").trim().toLowerCase();
 
@@ -87,15 +95,26 @@ export async function runSetup(tg: Tg, sql: Sql, o: SetupOpts) {
     const hit = seen.find((x) => !taken.has(Number(x.thread_id)) && t.aliases.includes(norm(String(x.name))));
     if (hit) { existing.set(t.key, Number(hit.thread_id)); taken.add(Number(hit.thread_id)); log.push(`✔ adopted existing "${hit.name}" as ${t.name}`); }
   }
+  // icon_custom_emoji_id per open topic from the stickers Telegram allows as topic icons ("" = no icon)
+  const st = await tg.call<{ emoji?: string; custom_emoji_id?: string }[]>("getForumTopicIconStickers");
+  const avail = new Map((st.result ?? []).map((x) => [plain(x.emoji ?? ""), x.custom_emoji_id ?? ""]));
+  const used = new Set<string>();
+  const iconFor = (t: { key: string; closed: boolean }) => {
+    if (t.closed) return "";
+    for (const e of ICONS[t.key] ?? []) { const id = avail.get(plain(e)); if (id && !used.has(id)) { used.add(id); return id; } }
+    return undefined;   // nothing suitable offered: leave the current icon alone
+  };
   for (const t of TOPICS) {
     if (o.skip?.includes(t.key) && !existing.has(t.key)) { log.push(`· held back ${t.name} (skip)`); continue; }
+    const icon = iconFor(t);
     let id = existing.get(t.key);
     if (!id) {
-      const res = await tg.call<{ message_thread_id: number }>("createForumTopic", { chat_id: gid, name: t.name, icon_color: t.color });
+      const res = await tg.call<{ message_thread_id: number }>("createForumTopic", { chat_id: gid, name: t.name, icon_color: t.color, ...(icon ? { icon_custom_emoji_id: icon } : {}) });
       if (!res.ok) { log.push(`✖ createForumTopic ${t.name}: ${res.description}`); return out; }
       id = res.result!.message_thread_id; log.push(`✔ created ${t.name}`);
     } else {
-      await tg.call("editForumTopic", { chat_id: gid, message_thread_id: id, name: t.name }); log.push(`✔ renamed ${t.name}`);
+      await tg.call("editForumTopic", { chat_id: gid, message_thread_id: id, name: t.name, ...(icon !== undefined ? { icon_custom_emoji_id: icon } : {}) });
+      log.push(`✔ renamed ${t.name}${icon ? " + icon" : icon === "" ? " (no icon)" : ""}`);
     }
     await sql`insert into tg_topics values (${t.key}, ${gid}, ${id}, ${t.name})
               on conflict (key) do update set thread_id = excluded.thread_id, name = excluded.name, chat_id = excluded.chat_id`;
@@ -106,10 +125,11 @@ export async function runSetup(tg: Tg, sql: Sql, o: SetupOpts) {
   for (const x of seen) {
     if (ours.has(Number(x.thread_id)) || !CLOSE_LEGACY.some((r) => r.test(String(x.name)))) continue;
     await tg.call("closeForumTopic", { chat_id: gid, message_thread_id: Number(x.thread_id) });
+    await tg.call("editForumTopic", { chat_id: gid, message_thread_id: Number(x.thread_id), icon_custom_emoji_id: "" });
     legacy.push({ id: Number(x.thread_id), to: "events" });
     log.push(`✔ closed legacy "${x.name}" (merged into 📅 Dental Events)`);
   }
-  for (const c of o.closeTopics ?? []) { await tg.call("closeForumTopic", { chat_id: gid, message_thread_id: c.id }); legacy.push(c); log.push(`✔ closed topic ${c.id} → ${c.to}`); }
+  for (const c of o.closeTopics ?? []) { await tg.call("closeForumTopic", { chat_id: gid, message_thread_id: c.id }); await tg.call("editForumTopic", { chat_id: gid, message_thread_id: c.id, icon_custom_emoji_id: "" }); legacy.push(c); log.push(`✔ closed topic ${c.id} → ${c.to}`); }
   // D-31: General stays closed to members but VISIBLE, pinned with a directory (Telegram cannot hide other topics)
   await tg.call("closeGeneralForumTopic", { chat_id: gid });
   await tg.call("unhideGeneralForumTopic", { chat_id: gid });

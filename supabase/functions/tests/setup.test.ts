@@ -23,6 +23,7 @@ Deno.test({ name: "setup group phase: General directory + legacy moved notice, i
       getChatAdministrators: [], getWebhookInfo: { url: "", pending_update_count: 0 },
       getChatMember: { status: "administrator", can_delete_messages: true, can_restrict_members: true, can_invite_users: true, can_pin_messages: true, can_manage_topics: true },
       createForumTopic: { message_thread_id: ++tid }, sendMessage: { message_id: ++mid },
+      getForumTopicIconStickers: [{ emoji: "📝", custom_emoji_id: "e1" }, { emoji: "💼", custom_emoji_id: "e2" }, { emoji: "📅", custom_emoji_id: "e3" }, { emoji: "🛍️", custom_emoji_id: "e4" }],
     };
     return new Response(JSON.stringify({ ok: true, result: R[method] ?? true }));
   }) as typeof fetch;
@@ -35,6 +36,12 @@ Deno.test({ name: "setup group phase: General directory + legacy moved notice, i
   assert(dir && dir.body.message_thread_id === undefined, "directory goes to General");
   assert(dir.body.text.includes("https://t.me/malaysiadental/444"), "feed adopted from legacy 444");
   assert(calls.some((c) => c.method === "closeForumTopic" && c.body.message_thread_id === 486));
+  // D-33 icons: open topics get one, closed (rules/feed/legacy) get none, no icon reused
+  const ic = (name: RegExp) => [...calls].reverse().find((c) => /ForumTopic$/.test(c.method) && name.test(c.body.name ?? ""))?.body.icon_custom_emoji_id;
+  assertEquals([ic(/Post Locum/), ic(/Post Hiring/), ic(/Dental Events/), ic(/Suppliers/)], ["e1", "e2", "e3", "e4"]);
+  assert(!ic(/Rules/) && !ic(/Locum & Vacancies/), "closed topics: no icon");
+  assert(calls.some((c) => c.method === "editForumTopic" && c.body.message_thread_id === 486 && c.body.icon_custom_emoji_id === ""));
+  assert(calls.some((c) => c.method === "sendMessage" && /Share a dental event/.test(c.body.text)), "events template pinned");
   const moved = calls.find((c) => c.method === "sendMessage" && c.body.message_thread_id === 486);
   assert(moved && /Dental Events/.test(moved.body.text));
   // second run edits pins in place, sends nothing new

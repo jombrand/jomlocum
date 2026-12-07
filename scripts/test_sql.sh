@@ -8,5 +8,6 @@ $PSQL -q -d postgres -c "drop database if exists $DB" -c "create database $DB"
 $PSQL -q -v ON_ERROR_STOP=1 -d $DB -f supabase/migrations/0001_init.sql
 $PSQL -q -v ON_ERROR_STOP=1 -d $DB -f supabase/migrations/0004_topics_v3.sql
 $PSQL -q -v ON_ERROR_STOP=1 -d $DB -f supabase/migrations/0005_backfill_moves.sql
+$PSQL -q -v ON_ERROR_STOP=1 -d $DB -f supabase/migrations/0006_events_approval.sql
 $PSQL -q -v ON_ERROR_STOP=1 -d $DB -f supabase/seed/seed.sql
 $PSQL -q -v ON_ERROR_STOP=1 -d $DB -f supabase/tests/rules.sql

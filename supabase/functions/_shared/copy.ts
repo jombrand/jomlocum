@@ -72,7 +72,7 @@ Tap ✋ Apply on any card. The clinic gets your profile and shares contact detai
 
 <b>Suppliers &amp; partners</b>
 New catalogues and promos → <b>🛍 Suppliers New Catalog &amp; Promos</b> (admin approves before it appears).
-Courses, CPD and events → 📅 Dental Events (submit with /event in the bot).
+Courses, CPD and events → <b>📅 Dental Events</b> (admin approves before it appears).
 
 <b>Rules</b>
 1. Dental only. No GP, pharmacy or aesthetics posts.
@@ -121,6 +121,16 @@ Offer / product:
 Price or discount: 
 Valid until: 
 How to order: (link, WhatsApp or contact)` },
+  events: { title: "📅 <b>Share a dental event</b> — tap the box to copy, fill in, send here (poster photo + caption OK). An admin approves it before it appears.", body:
+`EVENT
+Title: 
+Organiser: 
+Date: (e.g. 19/12/2026)
+Time: (e.g. 9am-5pm)
+Venue: (or Online)
+Fee: RM___ / Free
+CPD points: (if any)
+How to register: (link or contact)` },
 } as const;
 
 /** Pinned in General (D-31): the group's signpost. Telegram cannot hide closed topics, so General points members to the right one. */
@@ -141,7 +151,7 @@ ${a("hiring_post", "💼 Post Hiring Ads")}: permanent and part-time staff (or �
 
 <b>Suppliers & events</b>
 ${a("promos", "🛍 Suppliers New Catalog & Promos")}: admin approval
-${a("events", "📅 Dental Events")}
+${a("events", "📅 Dental Events")}: admin approval
 
 ${a("rules", "📌 Rules & How to Post")}
 🔔 Job alerts by DM: <a href="https://t.me/${bot}?start=onb">start @${bot}</a>`;
