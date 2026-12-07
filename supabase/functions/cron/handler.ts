@@ -1,9 +1,11 @@
 // Scheduled jobs (pg_cron → pg_net → this function, header x-cron-secret).
 //  ?job=tick  (*/15 min): expire listings, sync dirty cards (F5), flush alerts, delete temp bot replies, review prompts
+//  ?job=setup&phase=probe|bot|group: Telegram setup server-side (_shared/setup.ts)
 //  ?job=daily (17:00 UTC = 01:00 MYT): APC expiry downgrade, events calendar refresh, event card sync
 import { type Ctx, syncCard, flushAlerts, syncEvent, refreshCalendar } from "../_shared/service.ts";
 import { kb } from "../_shared/tg.ts";
 import { json } from "../_shared/db.ts";
+import { runSetup, type Phase } from "../_shared/setup.ts";
 
 export async function runTick(ctx: Ctx) {
   const [{ fn_expire_listings: expired }] = await ctx.sql`select fn_expire_listings()`;
@@ -41,5 +43,11 @@ export async function runDaily(ctx: Ctx) {
 export async function handleCron(ctx: Ctx, req: Request) {
   if (req.headers.get("x-cron-secret") !== ctx.env.CRON_SECRET) return new Response("forbidden", { status: 403 });
   const job = new URL(req.url).searchParams.get("job") ?? "tick";
+  if (job === "setup") {
+    const q = new URL(req.url).searchParams;
+    const base = (Deno.env.get("SUPABASE_URL") ?? "").replace(/\/$/, "");
+    return json(await runSetup(ctx.tg, ctx.sql, { phase: (q.get("phase") ?? "probe") as Phase, groupId: ctx.env.TG_GROUP_ID,
+      groupUsername: ctx.env.TG_GROUP_USERNAME, webhookUrl: `${base}/functions/v1/bot`, webhookSecret: ctx.env.TG_WEBHOOK_SECRET, webUrl: ctx.env.WEB_URL }));
+  }
   return json(job === "daily" ? await runDaily(ctx) : await runTick(ctx));
 }

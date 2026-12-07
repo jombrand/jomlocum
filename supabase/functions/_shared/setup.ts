@@ -1,0 +1,104 @@
+// Telegram setup for @malaysiadental, runnable server-side (cron fn ?job=setup) so the bot token never leaves Supabase.
+// Phases (cumulative, idempotent):
+//   probe  read-only: bot identity, group id (from @username), admins, bot rights, forum/join-request flags
+//   bot    + commands, menu button (Mini App), descriptions, webhook      (nothing visible in the group)
+//   group  + topics create/rename/open/close, General closed+hidden, member permissions, pinned rules  (VISIBLE to members)
+import type { Sql } from "./db.ts";
+import type { Tg } from "./tg.ts";
+import { PINNED_RULES } from "./copy.ts";
+
+export const TOPICS = [
+  { key: "rules", name: "📌 Rules & How to Post", color: 16766590, closed: true },
+  { key: "intake", name: "✍️ Post Locum Job Listings", color: 9367192, closed: false },
+  { key: "dentist", name: "🦷 Find Dentist Locum Jobs", color: 7322096, closed: true },
+  { key: "dsa", name: "🧑‍⚕️ Find DSA Locum Jobs", color: 13338331, closed: true },
+  { key: "locums", name: "🙋 View Locum Listings", color: 7322096, closed: true },
+  { key: "hiring_post", name: "💼 Post Hiring Ads (Dental)", color: 16749490, closed: false },
+  { key: "hiring", name: "📋 View Hiring Listings", color: 16749490, closed: true },
+  { key: "events", name: "📅 Dental Events", color: 16478047, closed: true },
+];
+const NEED = ["can_delete_messages", "can_restrict_members", "can_invite_users", "can_pin_messages", "can_manage_topics"];
+
+export type Phase = "probe" | "bot" | "group";
+export interface SetupOpts { phase: Phase; groupId?: number; groupUsername: string; webhookUrl: string; webhookSecret: string; webUrl: string;
+  existingTopics?: Record<string, number> }
+
+// deno-lint-ignore no-explicit-any
+type Any = any;
+export async function runSetup(tg: Tg, sql: Sql, o: SetupOpts) {
+  const log: string[] = [];
+  const out: Any = { phase: o.phase, log, ok: false };
+  const me = await tg.call<Any>("getMe");
+  if (!me.ok) { log.push("✖ bad TG_BOT_TOKEN"); return out; }
+  out.bot = { id: me.result.id, username: me.result.username, can_read_all_group_messages: me.result.can_read_all_group_messages };
+  if (!me.result.can_read_all_group_messages) log.push("⚠ BotFather /setprivacy → Disable (bot cannot read posts otherwise)");
+  const chatRef = o.groupId && o.groupId !== 0 ? o.groupId : `@${o.groupUsername}`;
+  const chat = await tg.call<Any>("getChat", { chat_id: chatRef });
+  if (!chat.ok) { log.push(`✖ cannot see group ${chatRef}: ${chat.description}`); return out; }
+  const gid = Number(chat.result.id);
+  out.group = { id: gid, title: chat.result.title, username: chat.result.username, is_forum: !!chat.result.is_forum, join_by_request: !!chat.result.join_by_request };
+  const admins = await tg.call<Any[]>("getChatAdministrators", { chat_id: gid });
+  out.admins = (admins.result ?? []).filter((a: Any) => !a.user.is_bot).map((a: Any) => ({ id: a.user.id, name: a.user.first_name, creator: a.status === "creator" }));
+  const mem = await tg.call<Any>("getChatMember", { chat_id: gid, user_id: me.result.id });
+  const r = mem.result ?? {};
+  out.missing_rights = r.status === "administrator" ? NEED.filter((k) => !r[k]) : ["admin status", ...NEED];
+  if (out.missing_rights.length) log.push(`⚠ make @${me.result.username} admin with: ${out.missing_rights.join(", ")}`);
+  if (!out.group.is_forum) log.push("⚠ turn on Topics in the group");
+  if (!out.group.join_by_request) log.push("⚠ turn on Approve new members");
+  if (o.phase === "probe") { out.ok = true; return out; }
+
+  // ── bot phase: invisible to the group
+  const commands = [
+    { command: "jobs", description: "🔎 Find jobs" }, { command: "alerts", description: "🔔 Job alerts" },
+    { command: "post", description: "✍️ Post a job" }, { command: "my", description: "📋 My listings" },
+    { command: "profile", description: "👤 Profile & verification" }, { command: "event", description: "📅 Submit a dental event" },
+    { command: "privacy", description: "🔐 Privacy, export, delete" }, { command: "help", description: "Menu" },
+  ];
+  await tg.call("setMyCommands", { commands, scope: { type: "all_private_chats" } });
+  await tg.call("setMyCommands", { commands: [], scope: { type: "all_group_chats" } });
+  await tg.call("setChatMenuButton", { menu_button: { type: "web_app", text: "JomLocum", web_app: { url: o.webUrl } } });
+  await tg.call("setMyDescription", { description: "Free dental locum & jobs service for Malaysia. Find jobs near you, get alerts, post a job in one message." });
+  await tg.call("setMyShortDescription", { short_description: "Dental locums & jobs in Malaysia · @malaysiadental" });
+  log.push("✔ commands, menu button, descriptions");
+  const w = await tg.call("setWebhook", { url: o.webhookUrl, secret_token: o.webhookSecret, max_connections: 20,
+    allowed_updates: ["message", "edited_message", "callback_query", "chat_join_request", "my_chat_member"] });
+  log.push(w.ok ? `✔ webhook → ${o.webhookUrl}` : `✖ setWebhook: ${w.description}`);
+  if (o.phase === "bot") { out.ok = !!w.ok; return out; }
+
+  // ── group phase: visible to members
+  if (out.missing_rights.length || !out.group.is_forum) { log.push("✖ group phase skipped: fix the ⚠ items first"); return out; }
+  const existing = new Map((await sql`select key, thread_id from tg_topics`).map((t) => [t.key as string, Number(t.thread_id)]));
+  for (const [k, v] of Object.entries(o.existingTopics ?? {})) if (!existing.has(k)) existing.set(k, v);
+  for (const t of TOPICS) {
+    let id = existing.get(t.key);
+    if (!id) {
+      const res = await tg.call<{ message_thread_id: number }>("createForumTopic", { chat_id: gid, name: t.name, icon_color: t.color });
+      if (!res.ok) { log.push(`✖ createForumTopic ${t.name}: ${res.description}`); return out; }
+      id = res.result!.message_thread_id; log.push(`✔ created ${t.name}`);
+    } else {
+      await tg.call("editForumTopic", { chat_id: gid, message_thread_id: id, name: t.name }); log.push(`✔ renamed ${t.name}`);
+    }
+    await sql`insert into tg_topics values (${t.key}, ${gid}, ${id}, ${t.name})
+              on conflict (key) do update set thread_id = excluded.thread_id, name = excluded.name, chat_id = excluded.chat_id`;
+    await tg.call(t.closed ? "closeForumTopic" : "reopenForumTopic", { chat_id: gid, message_thread_id: id });
+  }
+  await tg.call("closeGeneralForumTopic", { chat_id: gid });
+  await tg.call("hideGeneralForumTopic", { chat_id: gid });
+  log.push("✔ General topic closed + hidden");
+  await tg.call("setChatPermissions", { chat_id: gid, use_independent_chat_permissions: true, permissions: {
+    can_send_messages: true, can_send_audios: false, can_send_documents: false, can_send_photos: true, can_send_videos: false,
+    can_send_video_notes: false, can_send_voice_notes: false, can_send_polls: false, can_send_other_messages: false,
+    can_add_web_page_previews: false, can_change_info: false, can_invite_users: false, can_pin_messages: false, can_manage_topics: false } });
+  log.push("✔ member permissions: text + photos only");
+  const tid = async (k: string) => Number((await sql`select thread_id from tg_topics where key = ${k}`)[0].thread_id);
+  const pin = async (k: string, text: string) => {
+    const m = await tg.send(gid, text, { message_thread_id: await tid(k) });
+    if (m.ok) await tg.call("pinChatMessage", { chat_id: gid, message_id: m.result!.message_id, disable_notification: true });
+  };
+  await pin("rules", PINNED_RULES.replace("{web_url}", o.webUrl));
+  await pin("intake", "✍️ <b>Post your locum job here in any format.</b>\nInclude role, date and time, area, rate (a number), clinic and contact name. The bot turns it into a standard card in the right topic. Phone numbers are removed — applicants reach you through the bot.");
+  await pin("hiring_post", "💼 <b>Post your permanent / part-time dental hiring ad here in any format.</b>\nInclude role (dentist or DSA), area, salary (a number), clinic and contact name. The bot turns it into a standard card in 📋 View Hiring Listings. Phone numbers are removed — applicants reach you through the bot.");
+  log.push("✔ rules + how-to pinned");
+  out.ok = true;
+  return out;
+}
