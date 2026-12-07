@@ -16,9 +16,10 @@ const EMAIL = /[\w.+-]+@[\w-]+\.[\w.]+/g;
 const WALINK = /(?:https?:\/\/)?(?:wa\.me|api\.whatsapp\.com|chat\.whatsapp\.com)\/\S*/gi;
 const TGLINK = /(?:https?:\/\/)?t\.me\/\S+|@[a-z][a-z0-9_]{4,}/gi;
 const URL = /https?:\/\/\S+|www\.\S+/gi;
-const MYKAD = /\b\d{6}-?\d{2}-?\d{4}\b/;
+// MyKad = YYMMDD-PB-#### with a real month/day; checked AFTER phones/wa.me links are stripped (12-digit 60xxxxxxxxxx phones matched before).
+const MYKAD = /(?<![\d+\/])\b(?!601\d{9}\b)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])-?\d{2}-?\d{4}\b/;
 const SPAM = /\b(crypto|bitcoin|btc|usdt|forex|binary option|investment|invest now|passive income|earn rm|side income|mlm|loan|pinjaman|casino|betting|judi|togel|4d|slot game|airdrop|giveaway|followers|sugar ?(daddy|baby)|onlyfans|escort|vpn|netflix|seo services?|click here|join my channel)\b/i;
-const NON_DENTAL = /\b(gp|general practitioner|medical officer|pharmacist|pharmacy|aesthetic doctor|physiotherap|nurse(?! dental)|veterinar|beautician)\b/i;
+const NON_DENTAL = /\b(gp|general practitioner|medical officer|resident doctor|medical doctor|doktor perubatan|pharmacist|pharmacy|aesthetic doctor|physiotherap|nurse(?! dental)|veterinar|beautician)\b/i;
 const DENTAL = /\b(dental|dentist|dsa|locum|klinik pergigian|pergigian|gigi|clinic|klinik|scaling|ortho|endo|crown|denture|chairside|surgery assistant)\b/i;
 const DISCRIM = /\b((malay|chinese|indian|bumiputera?|muslim|non[- ]?muslim|christian)\s+(only|preferred|candidates? only))\b|\b((female|male|lady|ladies|women|men|girls?|boys?)\s+(only|preferred))\b|\b(single|unmarried|not married)\b/i;
 const ABUSE = /\b(bodoh|babi|sial|fuck|shit|bastard|stupid)\b/i;
@@ -29,14 +30,15 @@ const has = (re: RegExp, s: string) => { re.lastIndex = 0; const r = re.test(s);
 export function prefilter(text: string): Prefilter {
   const hits: string[] = [];
   let hardReject: RCode | undefined;
-  if (MYKAD.test(text) || PATIENT.test(text)) { hits.push("mykad_or_patient"); hardReject = "R4"; }
   let r = text;
+  if (MYKAD.test(text.replace(WALINK, " ").replace(URL, " ")) || PATIENT.test(text)) { hits.push("mykad_or_patient"); hardReject = "R4"; }
+  if (hardReject) r = r.replace(new RegExp(MYKAD.source, "g"), "[removed]");   // before PHONE, which would eat a bare 12-digit IC
   if (has(WALINK, r)) { hits.push("wa_link"); r = r.replace(WALINK, "[contact via bot]"); }
   if (has(PHONE, r)) { hits.push("phone"); r = r.replace(PHONE, "[contact via bot]"); }
   if (has(EMAIL, r)) { hits.push("email"); r = r.replace(EMAIL, "[contact via bot]"); }
   if (has(TGLINK, r)) { hits.push("tg_link"); r = r.replace(TGLINK, "[link removed]"); }
   if (has(URL, r)) { hits.push("link"); r = r.replace(URL, "[link removed]"); }
-  r = r.replace(MYKAD, "[removed]");
+
   const spam = SPAM.exec(text);
   if (spam) { hits.push("spam:" + spam[1].toLowerCase()); hardReject ??= "R2"; }
   if (DISCRIM.test(text)) hits.push("discrim");
@@ -73,6 +75,8 @@ function ruleDecision(pre: Prefilter, x: Extracted): { decision: Decision; code?
   if (pre.hits.includes("discrim")) return { decision: "reject", code: "R5", confidence: 0.9, flags: ["discriminatory"] };
   if (pre.hits.includes("non_dental")) return { decision: "reject", code: "R1", confidence: 0.86, flags: ["non_dental"] };
   if (pre.hits.includes("no_dental_terms") && !x.role_needed) return { decision: "review", confidence: 0.5, flags: ["off_topic?"] };
+  // dates + a rate at a dental clinic with no "locum"/role word ("8,9,10 december / RM35/hr / KLINIK PERGIGIAN …") → human, not R10
+  if (!x.kind && !x.role_needed && x.slots.length && (x.rate_amount_sen || x.rate_percent)) return { decision: "review", confidence: 0.6, flags: ["listing_without_role?"] };
   if (!x.kind && !x.role_needed) return { decision: "reject", code: "R10", confidence: 0.85, flags: ["not_a_listing"] };
   return { decision: "approve", confidence: 0.9, flags: [] };
 }

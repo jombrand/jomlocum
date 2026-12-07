@@ -66,7 +66,7 @@ export function extractRate(text: string): Pick<Extracted, "rate_amount_sen" | "
     if (!unit) {
       const ctx = text.slice(Math.max(0, m.index - 30), m.index + m[0].length + 30).toLowerCase();
       if (/salary|basic|gaji|monthly|per month|\/month/.test(ctx) || sen >= 200000) unit = "month";
-      else if (sen <= 20000) unit = sen >= 15000 ? "day" : "hour";
+      else if (sen <= 20000) unit = sen >= 8000 ? "day" : "hour";   // bare RM120 for a DSA shift = per day
       else unit = "day";
     }
     out.rate_amount_sen = sen; out.rate_unit = unit;
@@ -107,7 +107,7 @@ export function extractDates(text: string, ref: Date): string[] {
   const add = (y: number, m: number, d: number) => { if (validDate(y, m, d)) found.add(iso(y, m, d)); };
 
   // "12-14 dec", "12, 13 & 20 december 2026", "12th dec", "12 & 13 dec"
-  const groupRe = new RegExp(`((?:\\d{1,2}(?:st|nd|rd|th)?\\s*(?:,|&|and|-|–|to)\\s*)*\\d{1,2}(?:st|nd|rd|th)?)\\s*${MONTH_RE}(?:\\s*(\\d{4}))?`, "g");
+  const groupRe = new RegExp(`((?:\\d{1,2}(?:st|nd|rd|th)?\\s*(?:,|&|and|-|–|to|\\s)\\s*)*\\d{1,2}(?:st|nd|rd|th)?)\\s*${MONTH_RE}(?:[ \\t,]*(20\\d{2}))?`, "g");
   let m: RegExpExecArray | null;
   while ((m = groupRe.exec(t))) {
     const mon = MONTHS.indexOf(m[2].slice(0, 3)) + 1;
@@ -125,11 +125,12 @@ export function extractDates(text: string, ref: Date): string[] {
     add(m[3] ? +m[3] : inferYear(mon, +m[2], ref), mon, +m[2]);
   }
   // numeric 12/12, 12/12/2026, 12-12-26, 12.12 (not times, not phone-like)
-  const numRe = /(?<![\d:])(\d{1,2})[\/.\-](\d{1,2})(?:[\/.\-](\d{2,4}))?(?![\d:%]|\s?(?:am|pm))/g;
+  const numRe = /(?<![\d:])(\d{1,2})[ \t]?([\/.\-])[ \t]?(\d{1,2})(?:[ \t]?[\/.\-][ \t]?(\d{2,4}))?(?![\d:%a-z]|\s?(?:am|pm))/g;
   while ((m = numRe.exec(t))) {
-    const d = +m[1], mo = +m[2];
+    const d = +m[1], mo = +m[3];
     if (mo < 1 || mo > 12 || d < 1) continue;
-    let y = m[3] ? +m[3] : inferYear(mo, d, ref);
+    if (m[2] === "-" && !m[4]) continue;   // "9-6 and 9-1" are hours; d-m needs a year (12-12-26)
+    let y = m[4] ? +m[4] : inferYear(mo, d, ref);
     if (y < 100) y += 2000;
     add(y, mo, d);
   }
@@ -158,13 +159,17 @@ function to24(h: number, min: number, ap?: string): string | undefined {
 }
 
 export function extractTime(text: string): { part: DayPart; start?: string; end?: string } {
-  const t = text.toLowerCase();
-  const re = /(\d{1,2})(?:[:.](\d{2}))?\s*(am|pm)?\s*(?:-|–|to|until|till)\s*(\d{1,2})(?:[:.](\d{2}))?\s*(am|pm)?(?!\s*(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|\/))/g;
+  const t = text.toLowerCase()
+    .replace(/(\d)\s*(?:pagi)\b/g, "$1am").replace(/(\d)\s*(?:tengahari|petang|ptg|malam)\b/g, "$1pm")   // BM: 11.30 pagi - 9 malam
+    .replace(/\b(\d{1,2})(\d{2})\s*(am|pm)\b/g, "$1:$2$3");                                                // 930am → 9:30am
+  const re = /(?<![a-z\d])(\d{1,2})(?:[:.](\d{2}))?\s*(am|pm)?\s*(?:-|–|to|until|till)\s*(\d{1,2})(?:[:.](\d{2}))?\s*(am|pm)?(?!\s*(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|\/))/g;
   const hhmm = /\b([01]\d|2[0-3])([0-5]\d)\s*(?:-|–|to)\s*([01]\d|2[0-3])([0-5]\d)\b/.exec(t);
   if (hhmm) return { part: "custom", start: `${hhmm[1]}:${hhmm[2]}`, end: `${hhmm[3]}:${hhmm[4]}` };
   const keyword = /\b(time|hours?|shift|from)\b/.test(t);
-  for (const m of t.matchAll(re)) {
+  const all = [...t.matchAll(re)];
+  for (const m of [...all.filter((x) => x[3] || x[6]), ...all.filter((x) => !(x[3] || x[6]))]) {
     if (!(m[3] || m[6] || keyword)) continue;
+    if (!(m[3] || m[6]) && (+m[1] > 12 || +m[4] > 12)) continue;   // "L2-15", "No. 3-17": not a shift
     const h1 = +m[1], h2 = +m[4];
     let ap1 = m[3], ap2 = m[6];
     if (!ap2 && !ap1) { ap1 = h1 >= 7 && h1 <= 11 ? "am" : "pm"; ap2 = h2 <= 11 && h2 > h1 ? (h2 >= 7 ? "am" : "pm") : "pm"; }
@@ -180,7 +185,7 @@ export function extractTime(text: string): { part: DayPart; start?: string; end?
   return { part: "custom" };
 }
 
-const DSA_RE = /\b(dsa|dental (surgery )?assistants?|dental nurses?|chairside assistants?|clinic assistants?)\b/i;
+const DSA_RE = /\b(pembantu (?:klinik|pergigian)(?: gigi)?|dsa|dental (surgery )?assistants?|dental nurses?|chairside assistants?|clinic assistants?)\b/i;
 const DENTIST_RE = /\b(dentists?|dental officers?|dental surgeons?|gdp|specialists?|orthodontists?|endodontists?|periodontists?|prosthodontists?|oral surgeons?|locum dr|dr\.? locum)\b/i;
 const SPECIALTIES = ["orthodontist", "endodontist", "periodontist", "prosthodontist", "oral surgeon", "paediatric", "pedodontist", "implantologist"];
 
@@ -191,7 +196,7 @@ export function extractRole(text: string): Role | undefined {
   if (n1 && !d1) return "dentist";
   if (DSA_RE.test(text) && !DENTIST_RE.test(text)) return "dsa";
   if (DENTIST_RE.test(text)) return "dentist";
-  if (/\bdr\b|\bdoctor\b/i.test(text) && /locum/i.test(text)) return "dentist";
+  if (/\bdr\b|\bdoctor\b|\bapc\b|dental locum/i.test(text) && /locum/i.test(text)) return "dentist";
   return undefined;
 }
 
@@ -199,15 +204,18 @@ export function extractKind(text: string): Kind | undefined {
   const t = text.toLowerCase();
   if (/\b(i am|i'm|im)\s+(available|free)|\bavailable (for|on) locum|\blooking for locum (slot|job|shift)s?\b|\bseeking locum\b|\blocum available\b/.test(t)) return "available";
   if (/\blocum\b/.test(t)) return "locum_vacancy";
-  if (/\b(full[- ]?time|part[- ]?time|permanent|hiring|vacanc(y|ies)|position|career|join our team|we are hiring|basic salary|kerja kosong)\b/.test(t)) return "permanent";
+  if (/\b(full[- ]?time|part[- ]?time|permanent|hiring|vacanc(y|ies)|position|career|join our team|we are hiring|basic salary|kerja kosong|jawatan kosong|gaji|tetap)\b/.test(t)) return "permanent";
   return undefined;
 }
 
 export function extractClinic(text: string): string | undefined {
   const label = /(?:clinic|klinik|location|venue|at)\s*[:\-]\s*([^\n,|]{3,60})/i.exec(text);
-  const malay = /((?:klinik (?:pergigian|gigi)|pusat pergigian)\s+[A-Za-z0-9&'.\- ]{2,40})/i.exec(text);
-  const named = malay ?? /([A-Z][A-Za-z0-9&'.\-]*(?:\s+[A-Z][A-Za-z0-9&'.\-]*){0,4}\s+(?:Dental(?:\s+(?:Clinic|Centre|Center|Care|Studio|Surgery|Group|Specialist))?|Dentistry|Smiles?(?: Studio)?))/.exec(text);
-  const pick = named?.[1] ?? label?.[1];
+  const malay = /((?:klinik (?:pergigian|gigi)|pusat pergigian|\bKP(?= [A-Z]))\s+[A-Za-z0-9&'.\- ]{2,40})/i.exec(text.replace(/(pergigian|gigi)[ \t]*\n[ \t]*/gi, "$1 "));
+  const named = malay ?? /((?<![A-Za-z])(?!(?:Locum|Urgent|Hiring|Need|Looking)\b)[A-Z][A-Za-z0-9&'.\-]*(?:[ \t]+[A-Z][A-Za-z0-9&'.\-]*){0,4}[ \t]+(?:(?:Dental|DENTAL)(?:[ \t]+(?:Clinic|Centre|Center|Care|Studio|Group|Specialist|CLINIC|CARE))?|Dentistry|Smiles?(?: Studio)?))\b(?![ \t]+(?:Surgery|Assistant|Nurse))/.exec(text);
+  // "Location: Bandar Dato Onn" is a place, not a clinic: a label value must name a clinic
+  const lab = label && (/^(clinic|klinik)/i.test(label[0]) || /klinik|clinic|dental|pergigian|dentist/i.test(label[1])) ? label[1] : undefined;
+  const loose = /\b([A-Z][A-Za-z]+(?:DENTAL|Dental))\s+(?:KLINIK|Klinik|CLINIC|Clinic)(?:\s+[A-Z][A-Za-z]+){0,4}/.exec(text);   // "UNIDENTAL KLINIK BANDAR SERI PUTRA"
+  const pick = named?.[1] ?? lab ?? loose?.[0];
   if (!pick) return undefined;
   return pick.replace(/\s+(?:is|at|in|@|looking|needs?|hiring|urgently).*$/i, "").trim().slice(0, 60);
 }
@@ -220,9 +228,12 @@ export function extractContact(text: string): string | undefined {
   return name.replace(/\b(dr|cik|puan|pn|en|encik|mr|ms|mrs|mdm)\.?\s*/i, (x) => x.trim().replace(/\.$/, "").replace(/^\w/, (c) => c.toUpperCase()) + " ").slice(0, 40);
 }
 
-export function extract(text: string, ref = new Date()): Extracted {
+export function extract(raw: string, ref = new Date()): Extracted {
+  const text = raw.replace(/[*_~`]+/g, " ");   // WhatsApp formatting: *_LOCUM DENTIST_*
   // APC / licence expiry lines are not work dates (template "APC valid until: …")
-  const dates = extractDates(text.replace(/^.*\b(apc|expir\w*|valid until|sah sehingga)\b.*$/gim, ""), ref);
+  // address lines (road numbers "Jalan Camar 4/5A", postcodes) are not work dates either
+  const dates = extractDates(text.replace(/^.*\b(apc\s*(?:valid\s*)?(?:until|till|exp\w*|:)|expir\w*|valid until|sah sehingga)\b.*$/gim, "")
+    .replace(/^.*(\b(jalan|jln|lorong|lrg|persiaran|lebuh|seksyen|lot|level|tingkat)\b|\b\d{5}\b).*$/gim, ""), ref);
   const time = extractTime(text);
   const place = findPlace(text);
   const kind = extractKind(text);

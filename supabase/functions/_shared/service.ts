@@ -88,12 +88,14 @@ export async function createListing(ctx: Ctx, posterId: string, x: ListingInput,
   });
 }
 
-/** Duplicate guard (R8, system only): same poster, same role, same first slot date, still open. */
+/** Duplicate guard (R8, system only): same poster, same role, same first slot date, same clinic + area, still open.
+ *  Clinic/area matter: one coordinator posts several branches (Tulen Wangsa Maju + Tulen Kinrara) for the same Sunday. */
 export async function findDuplicate(ctx: Ctx, posterId: string, x: ListingInput): Promise<string | null> {
   const first = x.slots?.[0]?.date;
   if (!first) return null;
   const [d] = await ctx.sql`select l.ref from listings l join listing_slots s on s.listing_id = l.id
-    where l.poster_id = ${posterId} and l.status = 'open' and l.role_needed = ${x.role_needed ?? "dentist"}::role_needed and s.slot_date = ${first} limit 1`;
+    where l.poster_id = ${posterId} and l.status = 'open' and l.role_needed = ${x.role_needed ?? "dentist"}::role_needed and s.slot_date = ${first}
+      and lower(coalesce(l.clinic_name, '')) = lower(${x.clinic_name ?? ""}) and lower(coalesce(l.area, '')) = lower(${x.area ?? ""}) limit 1`;
   return d?.ref ?? null;
 }
 

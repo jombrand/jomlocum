@@ -40,11 +40,13 @@ export const TOWNS: Record<string, [string, string]> = {
   "subang": ["Petaling", "Selangor"], "usj": ["Petaling", "Selangor"], "puchong": ["Petaling", "Selangor"],
   "shah alam": ["Petaling", "Selangor"], "damansara": ["Petaling", "Selangor"], "kota damansara": ["Petaling", "Selangor"],
   "ara damansara": ["Petaling", "Selangor"], "kelana jaya": ["Petaling", "Selangor"], "sunway": ["Petaling", "Selangor"],
-  "bandar sunway": ["Petaling", "Selangor"], "setia alam": ["Petaling", "Selangor"], "seksyen": ["Petaling", "Selangor"],
+  "bandar sunway": ["Petaling", "Selangor"], "setia alam": ["Petaling", "Selangor"],
   "glenmarie": ["Petaling", "Selangor"], "sungai buloh": ["Petaling", "Selangor"], "bandar utama": ["Petaling", "Selangor"],
   "mutiara damansara": ["Petaling", "Selangor"], "ss2": ["Petaling", "Selangor"], "tropicana": ["Petaling", "Selangor"],
   // Selangor – others
-  "kajang": ["Hulu Langat", "Selangor"], "bangi": ["Hulu Langat", "Selangor"], "semenyih": ["Hulu Langat", "Selangor"],
+  "kajang": ["Hulu Langat", "Selangor"], "putra perdana": ["Sepang", "Selangor"], "bandar seri putra": ["Hulu Langat", "Selangor"], "tun hussein onn": ["Hulu Langat", "Selangor"], "tun hussien onn": ["Hulu Langat", "Selangor"], "btho": ["Hulu Langat", "Selangor"], "eco majestic": ["Hulu Langat", "Selangor"],
+  "seri kembangan": ["Petaling", "Selangor"], "sri kembangan": ["Petaling", "Selangor"], "serdang": ["Petaling", "Selangor"],
+  "kota warisan": ["Sepang", "Selangor"], "cybersouth": ["Sepang", "Selangor"], "antara gapi": ["Hulu Selangor", "Selangor"], "raub": ["Raub", "Pahang"], "senawang": ["Seremban", "Negeri Sembilan"], "bangi": ["Hulu Langat", "Selangor"], "semenyih": ["Hulu Langat", "Selangor"],
   "ampang": ["Hulu Langat", "Selangor"], "balakong": ["Hulu Langat", "Selangor"], "cheras selangor": ["Hulu Langat", "Selangor"],
   "batu caves": ["Gombak", "Selangor"], "selayang": ["Gombak", "Selangor"], "rawang": ["Gombak", "Selangor"],
   "gombak": ["Gombak", "Selangor"], "kuang": ["Gombak", "Selangor"],
@@ -92,7 +94,37 @@ const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const wordRe = (s: string) => new RegExp(`(^|[^a-z0-9])${esc(s)}([^a-z0-9]|$)`, "i");
 
 /** Longest-alias-first match so "subang jaya" wins over "subang", "kuala selangor" over "selangor". */
+const DISTRICTS = [...new Map(Object.values(TOWNS).map(([d, s]) => [d, [d, s] as const])).values()]
+  .filter(([d, s]) => d !== s).sort((a, b) => b[0].length - a[0].length);
+
+const POSTCODES: [number, number, string][] = [
+  [1000, 2800, "Perlis"], [5000, 9810, "Kedah"], [10000, 14400, "Penang"], [15000, 18500, "Kelantan"], [20000, 24300, "Terengganu"],
+  [25000, 28800, "Pahang"], [30000, 36810, "Perak"], [39000, 39200, "Pahang"], [40000, 48300, "Selangor"], [49000, 49000, "Pahang"],
+  [50000, 60000, "Kuala Lumpur"], [62000, 62988, "Putrajaya"], [63000, 68100, "Selangor"], [69000, 69000, "Pahang"],
+  [70000, 73509, "Negeri Sembilan"], [75000, 78309, "Melaka"], [79000, 86900, "Johor"], [87000, 87033, "Labuan"],
+  [88000, 91309, "Sabah"], [93000, 98859, "Sarawak"],
+];
+export function postcodeState(text: string): string | undefined {
+  for (const m of text.matchAll(/(?<![\d.\/-])(\d{5})(?![\d.\/-])/g)) {
+    const n = +m[1];
+    const hit = POSTCODES.find(([a, b]) => n >= a && n <= b);
+    if (hit) return hit[2];
+  }
+  return undefined;
+}
+
 export function findPlace(text: string): Place {
+  const pc = postcodeState(text);
+  const p = findPlaceByName(text);
+  // precedence: a written state ("WP Kuala Lumpur") > postcode (68100 spans KL + Selangor) > town guess ("Jalan Sibu" ≠ Sarawak)
+  const t = text.toLowerCase();
+  const said = STATE_NAMES.filter((s) => STATES[s].some((al) => al.length > 3 && wordRe(al).test(t)));
+  const want = pc && said.includes(pc) ? pc : p.state && said.includes(p.state) ? p.state : said[0] ?? pc;
+  if (!want || want === p.state) return p;
+  return ["Kuala Lumpur", "Putrajaya", "Labuan"].includes(want) ? { state: want, district: want } : { state: want };
+}
+
+function findPlaceByName(text: string): Place {
   const t = text.toLowerCase();
   const towns = Object.keys(TOWNS).sort((a, b) => b.length - a.length);
   for (const town of towns) {
@@ -102,6 +134,8 @@ export function findPlace(text: string): Place {
       return { state, district, area };
     }
   }
+  // district names themselves ("Hulu Langat", "Petaling")
+  for (const [district, state] of DISTRICTS) if (wordRe(district.toLowerCase()).test(t)) return { state, district, area: district };
   const aliases = Object.entries(STATES).flatMap(([s, al]) => al.map((a) => [a, s] as const))
     .sort((a, b) => b[0].length - a[0].length);
   for (const [alias, state] of aliases) {

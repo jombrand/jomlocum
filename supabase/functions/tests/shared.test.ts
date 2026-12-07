@@ -95,6 +95,9 @@ Deno.test("prefilter: strips phone/wa/email; MyKad hard R4; spam R2", () => {
   assert(p.hits.includes("phone") && p.hits.includes("wa_link") && p.hits.includes("email"));
   assert(!/\d{7}/.test(p.redacted), p.redacted);
   assertEquals(prefilter("patient IC 900101-14-5678").hardReject, "R4");
+  assertEquals(prefilter("IC 900101145678 pls").hardReject, "R4");
+  // 12-digit MY phones / wa.me links are NOT MyKad (backfill false positives)
+  assertEquals(prefilter("WhatsApp https://wa.me/601112345678 or +60123456789 or 601234567890").hardReject, undefined);
   assertEquals(prefilter("Earn RM5000 passive income with crypto!").hardReject, "R2");
   assert(prefilter("Chinese speaking preferred").hits.includes("discrim") === false);
   assert(prefilter("Female only, Malay preferred").hits.includes("discrim"));
@@ -221,4 +224,66 @@ Deno.test("pinned templates parse when filled (D-29)", async () => {
   assertEquals([hir.extracted.kind, hir.extracted.role_needed, hir.extracted.rate_amount_sen, hir.extracted.rate_unit, hir.extracted.slots.length], ["permanent", "dsa", 180000, "month", 0]);
   const av = await moderateListing("AVAILABLE FOR LOCUM\nRole: Dentist\nName: Dr Aina\nArea: Petaling Jaya, Selangor\nDate: 20/12/2026\nTime: full day\nRate: RM45/hr\nAPC valid until: 31/12/2027", { now });
   assertEquals([av.extracted.kind, av.extracted.contact_name, av.extracted.slots.map((s) => s.date)], ["available", "Dr Aina", ["2026-12-20"]]);
+});
+
+Deno.test("backfill regressions (Nov 2026 export): address ≠ date, dotted/BM/930am times, Dentaleaf", () => {
+  const ref = new Date("2026-11-04T00:00:00Z");
+  const a = extract("LOCUM DENTIST\n📍 No. 25-G, Jalan Camar 4/5A, Seksyen 4, 47810 Petaling Jaya\n📆 07 November 2026\n⏰ 09:00 AM - 05:00 PM", ref);
+  assertEquals(a.slots.map((s) => s.date), ["2026-11-07"]);
+  const b = extract("Klinik X\n📍L2-15, Level 2, Melawati Mall\n📆 8/11/2026\n⏰ 10.00am-7.00pm", ref);
+  assertEquals([b.slots[0].start, b.slots[0].end], ["10:00", "19:00"]);
+  const c = extract("LOCUM DSA\nSabtu, 5 December 2026 (11.30 pagi - 9 malam)", ref);
+  assertEquals([c.slots[0].start, c.slots[0].end], ["11:30", "21:00"]);
+  assertEquals(extract("locum dentist 21/11/2026 930am to 630pm", ref).slots[0].start, "09:30");
+  assertEquals(extract("Location : Klinik Dentaleaf Semenyih\nlocum dentist", ref).clinic_name, "Klinik Dentaleaf Semenyih");
+});
+
+Deno.test("backfill regressions 2: BM hiring, WhatsApp *_bold_*, '26 27 Dec', district names, bare RM120 = day, GP resident doctor", async () => {
+  const ref = new Date("2026-11-24T00:00:00Z");
+  const a = extract("🌟 JAWATAN KOSONG: PEMBANTU KLINIK GIGI 🌟\nKlinik Pergigian MyDental Melati\nGaji: RM1700 - RM2000", ref);
+  assertEquals([a.kind, a.role_needed, a.rate_unit], ["permanent", "dsa", "month"]);
+  assertEquals(extract("*_LOCUM DENTIST NEEDED_*\nKlinik Pergigian Dr Rokiah", ref).kind, "locum_vacancy");
+  assertEquals(extract("26 27 Dec (weekend)\nLocum dentist needed", ref).slots.map((s) => s.date), ["2026-12-26", "2026-12-27"]);
+  assertEquals(extract("Location : Klinik Addin Hulu Langat\nlocum dentist", ref).state, "Selangor");
+  assertEquals(extract("Locum DSA need\n7th November\nRM120", ref).rate_unit, "day");
+  assertEquals((await moderateListing("JOB VACANCY RESIDENT DOCTOR KLINIK SETIA JOHOR gaji RM15,000")).code, "R1");
+});
+
+Deno.test("backfill regressions 3: Seksyen ≠ town, BTHO, 9-1 ≠ date, Location ≠ clinic, UNIDENTAL KLINIK", () => {
+  const ref = new Date("2026-11-27T00:00:00Z");
+  assert(extract("Klinik Pergigian Tulen, Bandar Baru Bangi\nSeksyen 8 locum dentist", ref).area !== "Seksyen");
+  assertEquals(extract("Klinik Pergigian Tulen, Bandar Tun Hussien Onn (BTHO)\nCheras, Selangor\nlocum DSA", ref).state, "Selangor");
+  assertEquals(extract("Locum dentist Klinik Pergigian Kencana Dental\n5/12 : 9-6 and 9-1\nRM35/hour", ref).slots.map((s) => s.date), ["2026-12-05"]);
+  assertEquals(extract("DSA locum\n📍 Location: Bandar Dato Onn ,JOHOR BAHRU\n29/11/2026", ref).clinic_name, undefined);
+  const u = extract("LOCUM DENTIST NEEDED\n📍 UNIDENTAL KLINIK BANDAR SERI PUTRA\n15 NOVEMBER", ref);
+  assertEquals([u.clinic_name, u.state], ["UNIDENTAL KLINIK BANDAR SERI PUTRA", "Selangor"]);
+});
+
+Deno.test("backfill regressions 4: postcode beats town, gazetteer gaps, year ≠ 1000, clinic names", async () => {
+  const ref = new Date("2026-11-20T00:00:00Z");
+  assertEquals(findPlace("Jln Gombak, Kampung Kuantan, 53000 Kuala Lumpur").state, "Kuala Lumpur");
+  assertEquals(findPlace("Klinik Pergigian Qistina,Seri Kembangan").state, "Selangor");
+  assertEquals(findPlace("KLINIK PERGIGIAN MOONLIGHT RAUB").state, "Pahang");
+  assertEquals(findPlace("ORACARE, ARENA XCHANGE, KOTA WARISAN").state, "Selangor");
+  const x = extract("8,9,10 december\n1000-1400\nRM35/hr or 35%\nKLINIK PERGIGIAN FATIN WANGSA MAJU", ref);
+  assertEquals(x.slots.map((s) => s.date), ["2026-12-08", "2026-12-09", "2026-12-10"]);
+  assertEquals((await moderateListing("8,9,10 december\n1000-1400\nRM35/hr or 35% whichever is higher\nKLINIK PERGIGIAN FATIN WANGSA MAJU", { now: ref })).decision, "review");
+  assertEquals(extract("🦷 MALLI DENTAL\nSETIA TROPIKA | JOHOR BAHRU\nMalaysia Book of Records\nYour Smile, Our Priority.\nWE ARE HIRING", ref).clinic_name, "MALLI DENTAL");
+  assertEquals(extract("URGENT / HIRING] Locum Dental Surgery Assistant (DSA)\nDate: 9 Nov", ref).clinic_name, undefined);
+  assertEquals(extract("📍KLINIK PERGIGIAN \nMOONLIGHT RAUB\nlocum dentist", ref).clinic_name, "KLINIK PERGIGIAN MOONLIGHT RAUB");
+});
+
+Deno.test("backfill regressions 5: written state beats postcode; 'KP' = Klinik Pergigian", () => {
+  assertEquals(findPlace("Jalan Sibu, Taman Wahyu, 68100, WP Kuala Lumpur.").state, "Kuala Lumpur");
+  assertEquals(findPlace("Klinik Pergigian Kheng Cheras , Selangor\nDATARAN C180, 43200 Cheras").state, "Selangor");
+  assertEquals(extract("URGENT LOCUM DENTIST NEEDED\n📍KP Dentaloft Jade Hills, Kajang").clinic_name, "KP Dentaloft Jade Hills");
+});
+
+Deno.test("backfill regressions 6: 'valid APC needed for 27/11/26', spaced dates, Cybersouth/Senawang", () => {
+  const ref = new Date("2026-11-26T00:00:00Z");
+  const a = extract("URGENT Dental locum with valid APC needed for 27/11/26 (Friday) from 6pm until 9pm at Klinik Pergigian Prima Senawang.", ref);
+  assertEquals([a.role_needed, a.slots[0]?.date, a.slots[0]?.start, a.state], ["dentist", "2026-11-27", "18:00", "Negeri Sembilan"]);
+  assertEquals(extract("AVAILABLE FOR LOCUM\nAPC valid until: 31/12/2027\nDate: 5/12", ref).slots.map((s) => s.date), ["2026-12-05"]);
+  assertEquals(extract("LOCUM DSA\n14 / 11 / 2026 (9am - 5pm)", ref).slots[0]?.date, "2026-11-14");
+  assertEquals(findPlace("Klinik Pergigian DENTES Cybersouth").state, "Selangor");
 });
