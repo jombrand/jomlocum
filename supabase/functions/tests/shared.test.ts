@@ -320,3 +320,13 @@ Deno.test("D-42 APC free text: dd/mm/yyyy, dd-mm-yy, mm/yyyy, month names", () =
   assertEquals(parseApc("31 December 2027"), "2027-12-31");
   assertEquals(parseApc("hello"), null);
 });
+
+Deno.test("Tg: network error is retried, then returns ok:false without leaking the token", async () => {
+  const { Tg } = await import("../_shared/tg.ts");
+  let n = 0; const warns: string[] = []; const w = console.warn; console.warn = (m: string) => warns.push(m);
+  const f = (async (url: string) => { n++; throw new TypeError(`error sending request for ${url}: connection reset`); }) as typeof fetch;
+  const r = await new Tg("123:SECRET-tok", f, 0).call("deleteMessage", {});
+  console.warn = w;
+  assertEquals(r.ok, false); assertEquals(n, 3);
+  assert(warns.length === 3 && warns.every((m) => !m.includes("SECRET")), warns.join("|"));
+});

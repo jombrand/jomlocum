@@ -12,17 +12,26 @@ export class Tg {
     if (wait > 0) await new Promise((r) => setTimeout(r, wait));
     this.last = Date.now();
     for (let attempt = 0; attempt < 3; attempt++) {
-      const res = await this.f(`https://api.telegram.org/bot${this.token}/${method}`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(body),
-      });
-      const j = await res.json() as TgResult<T> & { parameters?: { retry_after?: number } };
+      let j: TgResult<T> & { parameters?: { retry_after?: number } };
+      try {
+        const res = await this.f(`https://api.telegram.org/bot${this.token}/${method}`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(body),
+        });
+        j = await res.json();
+      } catch (e) {
+        // Network blip (reset/timeout): never let it crash a whole cron run, never log the URL (it holds the token).
+        const msg = String((e as Error)?.message ?? e).split(this.token).join("***").replace(/bot\d+:[\w-]+/g, "bot***").slice(0, 160);
+        console.warn(`tg ${method} network error: ${msg}`);
+        if (attempt < 2) { await new Promise((r) => setTimeout(r, 1000)); continue; }
+        return { ok: false, error_code: 0, description: "network error" };
+      }
       if (j.error_code === 429 && attempt < 2) {
         await new Promise((r) => setTimeout(r, Math.min(20, j.parameters?.retry_after ?? 1) * 1000));
         continue;
       }
-      if (!j.ok) console.warn(`tg ${method} failed: ${j.error_code} ${j.description}`);
+      if (!j.ok && !/message is not modified/.test(j.description ?? "")) console.warn(`tg ${method} failed: ${j.error_code} ${j.description}`);
       return j;
     }
     return { ok: false, description: "rate limited" };
