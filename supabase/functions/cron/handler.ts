@@ -12,23 +12,30 @@ import { kb } from "../_shared/tg.ts";
 import { json } from "../_shared/db.ts";
 import { runSetup, type Phase } from "../_shared/setup.ts";
 import { runSelftest } from "./selftest.ts";
-import { ONBOARD_ANNOUNCE } from "../_shared/copy.ts";
+import { ONBOARD_ANNOUNCE, ONBOARD_SHORT } from "../_shared/copy.ts";
 
 /** D-37 onboarding announcement. Default = preview to admins' DMs only. Group post + pin needs confirm=yes (owner OK). Sent once. */
-export async function announceOnboard(ctx: Ctx, confirm: boolean) {
-  const markup = kb([[{ text: "▶️ Start JomLocum", url: `https://t.me/${ctx.env.TG_BOT_USERNAME}?start=ob_announce` }],
-    [{ text: "🌐 Open web app", url: ctx.env.WEB_URL }]]);
+export async function announceOnboard(ctx: Ctx, confirm: boolean, variant: "full" | "short" = "full") {
+  const action = variant === "short" ? "announce_onboard_short" : "announce_onboard";
+  const text = variant === "short" ? ONBOARD_SHORT : ONBOARD_ANNOUNCE;
+  const markup = kb([[{ text: "▶️ Start JomLocum", url: `https://t.me/${ctx.env.TG_BOT_USERNAME}?start=ob_${variant === "short" ? "short" : "announce"}` }],
+    ...(variant === "short" ? [] : [[{ text: "🌐 Open web app", url: ctx.env.WEB_URL }]])]);
   if (!confirm) {
     const sent: number[] = [];
-    for (const a of ctx.env.TG_ADMIN_IDS) { const r = await ctx.tg.send(a, `👀 <b>PREVIEW (not posted)</b>\n\n${ONBOARD_ANNOUNCE}`, { reply_markup: markup }); if (r.ok) sent.push(a); }
+    for (const a of ctx.env.TG_ADMIN_IDS) { const r = await ctx.tg.send(a, `👀 <b>PREVIEW (not posted)</b>\n\n${text}`, { reply_markup: markup }); if (r.ok) sent.push(a); }
     return { preview_sent_to: sent.length };
   }
-  const [done] = await ctx.sql`select 1 from audit_log where action = 'announce_onboard' limit 1`;
+  const [done] = await ctx.sql`select 1 from audit_log where action = ${action} limit 1`;
   if (done) return { skipped: "already announced" };
-  const r = await ctx.tg.send(ctx.env.TG_GROUP_ID, ONBOARD_ANNOUNCE, { reply_markup: markup });
+  const r = await ctx.tg.send(ctx.env.TG_GROUP_ID, text, { reply_markup: markup });
   if (!r.ok || !r.result) return { error: r.description ?? "send failed" };
+  if (variant === "short") {   // replace the older long announcement pin (General keeps: directory + this)
+    for (const o of await ctx.sql`select entity_id from audit_log where action = 'announce_onboard'`)
+      await ctx.tg.call("unpinChatMessage", { chat_id: ctx.env.TG_GROUP_ID, message_id: Number(o.entity_id) });
+  }
+  // pin WITH notification: Telegram alerts every member (the only "@all" Telegram offers)
   await ctx.tg.call("pinChatMessage", { chat_id: ctx.env.TG_GROUP_ID, message_id: r.result.message_id, disable_notification: false });
-  await ctx.sql`insert into audit_log (actor, action, entity, entity_id) values ('cron', 'announce_onboard', 'tg_message', ${String(r.result.message_id)})`;
+  await ctx.sql`insert into audit_log (actor, action, entity, entity_id) values ('cron', ${action}, 'tg_message', ${String(r.result.message_id)})`;
   return { announced: r.result.message_id };
 }
 
@@ -73,7 +80,7 @@ export async function handleCron(ctx: Ctx, req: Request) {
   if (req.headers.get("x-cron-secret") !== ctx.env.CRON_SECRET) return new Response("forbidden", { status: 403 });
   const job = new URL(req.url).searchParams.get("job") ?? "tick";
   if (job === "selftest") return json(await runSelftest(ctx));
-  if (job === "announce_onboard") return json(await announceOnboard(ctx, new URL(req.url).searchParams.get("confirm") === "yes"));
+  if (job === "announce_onboard") { const q = new URL(req.url).searchParams; return json(await announceOnboard(ctx, q.get("confirm") === "yes", q.get("v") === "short" ? "short" : "full")); }
   if (job === "resume_stuck") return json(await resumeStuck(ctx));
   if (job === "backfill_cards") return json(await runBackfillCards(ctx));
   if (job === "backfill_move") return json(await runBackfillMove(ctx, 20, new URL(req.url).searchParams.get("deletes") !== "0"));

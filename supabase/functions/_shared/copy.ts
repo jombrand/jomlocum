@@ -223,3 +223,15 @@ Every ringgit keeps this free for the whole dental community. Thank you! 🙏
 
 <i>Sokong JomLocum: imbas QR DuitNow, sebarang jumlah. Terima kasih!</i>
 <i>Voluntary contribution to the operator, not a tax-deductible donation.</i>`;
+
+/** Owner 8 Dec: short, direct reminder (pinned WITH notification = reaches every member; Telegram has no @all). */
+export const ONBOARD_SHORT = `📢 <b>All members: 1-minute setup</b>
+
+Tap <b>▶️ Start JomLocum</b> below → Agree → pick your role → pick your state. Done.
+
+🦷 Dentists &amp; DSAs: matching locum jobs by DM, apply in one tap
+🏥 Clinics: applicants sent to you privately, no phone number shown
+
+━━━━━━━━━━
+📢 <b>Semua ahli: daftar 1 minit</b>
+Tekan <b>▶️ Start JomLocum</b> → Setuju → pilih peranan → pilih negeri. Siap.`;

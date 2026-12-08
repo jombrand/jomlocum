@@ -368,6 +368,13 @@ APC valid until: 31/12/2027`));
   assert(an.announced, JSON.stringify(an));
   assert(calls.some((c) => c.method === "pinChatMessage" && c.body.chat_id === GROUP));
   assertEquals((await announceOnboard(ctx, true)).skipped, "already announced");
+  // short reminder: replaces the long pin, loud pin (notifies all), once
+  calls.length = 0;
+  const sh = await announceOnboard(ctx, true, "short");
+  assert(sh.announced, JSON.stringify(sh));
+  assert(calls.some((c) => c.method === "unpinChatMessage" && c.body.message_id === an.announced), "old long pin removed");
+  assert(calls.some((c) => c.method === "pinChatMessage" && c.body.message_id === sh.announced && c.body.disable_notification === false), "loud pin");
+  assertEquals((await announceOnboard(ctx, true, "short")).skipped, "already announced");
   // source tracked when a member taps the link
   const nm = user(7007, "Newbie");
   await handleUpdate(ctx, dm(nm, "/start ob_announce"));
