@@ -58,7 +58,7 @@ Deno.test({ name: "e2e: onboarding → intake → card → alert → apply → a
   // 1. Dentist onboards via bot: /start → consent ×3 → segment → state → alert auto-created → shares phone
   const dr = user(2001, "Aisyah");
   await handleUpdate(ctx, dm(dr, "/start"));
-  assert(btns(lastTo(calls, dr.id)).some((b) => b.callback_data === "c:platform_use:y"));
+  assert(btns(lastTo(calls, dr.id)).some((b) => b.callback_data === "c:platform_use:y"), JSON.stringify(calls.slice(-3)).slice(0, 600));
   await handleUpdate(ctx, cb(dr, "c:platform_use:y"));
   await handleUpdate(ctx, cb(dr, "c:marketing:n"));
   await handleUpdate(ctx, cb(dr, "c:third_party_sharing:n"));
@@ -97,7 +97,8 @@ Contact: Dr Lim 012-345 6789`));
   // 4. Dentist applies (needs APC first) → poster not started bot yet → application stored
   calls.length = 0;
   await handleUpdate(ctx, cb(dr, `ap:${ref}`));
-  assert(lastTo(calls, dr.id)!.body.text.includes("APC expiry"));
+  const apcQ = lastTo(calls, dr.id)!;
+  assert(apcQ.body.text.includes("APC valid") && btns(apcQ).some((b) => b.callback_data?.startsWith("apc:") && b.callback_data.endsWith(ref)), "one-tap APC buttons");
   await handleUpdate(ctx, dm(dr, "31/12/2027"));
   assert(calls.some((c) => c.body.chat_id === dr.id && String(c.body.text).includes("notified them in the group")), "applicant told poster was nudged");
   const nudge = calls.find((c) => c.method === "sendMessage" && c.body.reply_parameters && String(c.body.text).includes(ref));
@@ -219,7 +220,7 @@ APC valid until: 31/12/2027`));
 
   // 10c. D-34 member management: /joins → approve; /ban + /unban; unanswered challenge expires after 24 h
   calls.length = 0;
-  const jUser = user(5301, "Farah");
+  const jUser = { id: 5301, is_bot: false, first_name: "فرح" } as ReturnType<typeof user>;   // non-Latin name → checked, not auto-approved
   await handleUpdate(ctx, { update_id: upd++, chat_join_request: { chat: { id: GROUP }, from: jUser, user_chat_id: jUser.id, date: 0 } });
   const [jr1] = await sql`select id, status from join_requests where tg_user_id = 5301`;
   assertEquals(jr1.status, "challenged");
@@ -237,25 +238,27 @@ APC valid until: 31/12/2027`));
   assertEquals((await sql`select count(*)::int n from banned_tg_users where tg_user_id = 5301`)[0].n, 0);
   await handleUpdate(ctx, dm(user(5302, "NotAdmin"), "/ban 5301"));
   assertEquals((await sql`select count(*)::int n from banned_tg_users where tg_user_id = 5301`)[0].n, 0, "non-admin cannot ban");
-  const stale = user(5303, "Slow");
+  const stale = { id: 5303, is_bot: false, first_name: "スロー" } as ReturnType<typeof user>;
   await handleUpdate(ctx, { update_id: upd++, chat_join_request: { chat: { id: GROUP }, from: stale, user_chat_id: stale.id, date: 0 } });
   await sql`update join_requests set created_at = now() - interval '25 hours' where tg_user_id = 5303`;
   const jt = await runTick(ctx);
   assertEquals(jt.joins_expired, 1, JSON.stringify(jt));
   assert(calls.some((c) => c.method === "declineChatJoinRequest" && c.body.user_id === 5303));
 
-  // 11. Join request: bot declined; human passes captcha → approved
+  // 11. Join request (D-42): bot declined; clean profile approved at once + welcome DM; unusual name → role pick → approved
   calls.length = 0;
   await handleUpdate(ctx, { update_id: upd++, chat_join_request: { chat: { id: GROUP }, from: { id: 5001, is_bot: true, first_name: "x" }, user_chat_id: 5001, date: 0 } });
   assert(calls.some((c) => c.method === "declineChatJoinRequest"));
   const human = user(5002, "Dr Tan");
   await handleUpdate(ctx, { update_id: upd++, chat_join_request: { chat: { id: GROUP }, from: human, user_chat_id: human.id, date: 0 } });
-  const role = btns(lastTo(calls, human.id)).find((b) => b.callback_data?.endsWith(":dentist"))!;
-  await handleUpdate(ctx, cb(human, role.callback_data!));
-  const edited = [...calls].reverse().find((c) => c.method === "editMessageText" && c.body.chat_id === human.id)!;
-  const tooth = btns(edited).find((b) => b.text === "🦷")!;
-  await handleUpdate(ctx, cb(human, tooth.callback_data!));
-  assert(calls.some((c) => c.method === "approveChatJoinRequest" && c.body.user_id === human.id), "human approved");
+  assert(calls.some((c) => c.method === "approveChatJoinRequest" && c.body.user_id === human.id), "clean profile approved at once");
+  assert(btns(lastTo(calls, human.id)).some((b) => b.url?.includes("start=onb")), "welcome DM with Start");
+  const odd = { id: 5003, is_bot: false, first_name: "陈" };
+  await handleUpdate(ctx, { update_id: upd++, chat_join_request: { chat: { id: GROUP }, from: odd, user_chat_id: odd.id, date: 0 } });
+  assert(!calls.some((c) => c.method === "approveChatJoinRequest" && c.body.user_id === odd.id), "unusual profile is checked first");
+  const role = btns(lastTo(calls, odd.id)).find((b) => b.callback_data?.endsWith(":dentist"))!;
+  await handleUpdate(ctx, cb(odd as never, role.callback_data!));
+  assert(calls.some((c) => c.method === "approveChatJoinRequest" && c.body.user_id === odd.id), "role pick approves (no captcha step)");
 
   // 12. Web API: auth via initData → public search (no PII) → post via form → apply → alerts
   const call = async (method: string, path: string, body?: unknown, token?: string) => {

@@ -4,6 +4,7 @@ import { prefilter, moderateListing, type Classifier } from "../_shared/moderate
 import { renderCard, cardKeyboard, topicKey, renderEvent, fmtRate } from "../_shared/card.ts";
 import { buildInitData, verifyInitData, signSession, verifySession, verifyLoginWidget } from "../_shared/auth.ts";
 import { screenJoin, captcha } from "../_shared/screen.ts";
+import { parseApc } from "../bot/handler.ts";
 import { findPlace } from "../_shared/geo.ts";
 
 const REF = new Date("2026-12-06T04:00:00Z");
@@ -309,4 +310,13 @@ Deno.test("D-31: marital + gender preferences are card notes, not R5", async () 
   assert(m.decision !== "reject", JSON.stringify(m.flags));
   assert(/single/i.test(m.extracted.requirements ?? "") && /Female only/.test(m.extracted.requirements ?? ""), m.extracted.requirements);
   assertEquals((await moderateListing("Locum dentist KL 12 Dec RM40/hr, Muslim only")).code, "R5");
+});
+
+Deno.test("D-42 APC free text: dd/mm/yyyy, dd-mm-yy, mm/yyyy, month names", () => {
+  assertEquals(parseApc("31/12/2026"), "2026-12-31");
+  assertEquals(parseApc("31-12-26"), "2026-12-31");
+  assertEquals(parseApc("12/2027"), "2027-12-31");
+  assertEquals(parseApc("Dec 2027"), "2027-12-31");
+  assertEquals(parseApc("31 December 2027"), "2027-12-31");
+  assertEquals(parseApc("hello"), null);
 });

@@ -248,11 +248,12 @@ export async function decideApplication(ctx: Ctx, appId: string, actor: Profile,
   if (!a || (a.poster_id !== actor.id && !isAdmin)) throw Object.assign(new Error("Not your listing."), { code: "P0001" });
   if (!["applied", "shortlisted"].includes(a.status)) throw Object.assign(new Error("Already decided."), { code: "P0001" });
   await ctx.sql`update applications set status = ${accept ? "accepted" : "declined"}::app_status where id = ${appId}`;
-  const contact = (name: string, phone: string | null, user: string | null) =>
-    [esc(name ?? "Member"), phone ? `📞 ${esc(phone)}` : null, user ? `💬 @${esc(user)}` : null].filter(Boolean).join("\n");
+  // phone is optional → always include a Telegram way to reach the other side
+  const contact = (name: string, phone: string | null, user: string | null, tg?: string | null) =>
+    [esc(name ?? "Member"), phone ? `📞 ${esc(phone)}` : null, user ? `💬 @${esc(user)}` : tg ? `💬 <a href="tg://user?id=${tg}">Message on Telegram</a>` : null].filter(Boolean).join("\n");
   if (accept) {
-    await ctx.tg.send(Number(a.ap_tg), `🎉 <b>${a.ref}: you were accepted.</b>\n\n${a.clinic_name ? `🏥 ${esc(a.clinic_name)}\n` : ""}${contact(a.contact_name ?? a.po_name, a.po_phone, a.po_user)}\n\nPlease contact them to confirm the details.`);
-    await ctx.tg.send(Number(a.po_tg), `✅ <b>Accepted for ${a.ref}</b>\n\n${contact(a.ap_name, a.ap_phone, a.ap_user)}`,
+    await ctx.tg.send(Number(a.ap_tg), `🎉 <b>${a.ref}: you were accepted.</b>\n\n${a.clinic_name ? `🏥 ${esc(a.clinic_name)}\n` : ""}${contact(a.contact_name ?? a.po_name, a.po_phone, a.po_user, a.po_tg)}\n\nPlease contact them to confirm the details.`);
+    await ctx.tg.send(Number(a.po_tg), `✅ <b>Accepted for ${a.ref}</b>\n\n${contact(a.ap_name, a.ap_phone, a.ap_user, a.ap_tg)}`,
       { reply_markup: kb([[{ text: "🔴 Mark listing filled", data: `ls:filled:${a.ref}` }]]) });
   } else {
     await ctx.tg.send(Number(a.ap_tg), `${a.ref}: the poster chose another candidate this time. Keep your 🔔 alerts on for new jobs.`);

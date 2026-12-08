@@ -36,6 +36,8 @@ export async function runTick(ctx: Ctx) {
   for (const d of dirty) await syncCard(ctx, d.ref);
   const alerts = await flushAlerts(ctx, 300);
   const joinsExpired = await expireJoins(ctx);
+  // drafts the poster never finished: cancel after 48 h (no card exists, nothing to edit)
+  await ctx.sql`update listings set status = 'cancelled' where status = 'draft' and created_at < now() - interval '48 hours'`;
   const trash = await ctx.sql`delete from tg_cleanup where delete_after < now() returning chat_id, message_id`;
   for (const t of trash) await ctx.tg.del(Number(t.chat_id), Number(t.message_id));
   // review prompts: accepted applications whose last slot date has passed

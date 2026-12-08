@@ -1,4 +1,4 @@
-// Join-request gate: group uses "Approve new members". Spam/bots declined; humans pass a role pick + tap-the-tooth captcha.
+// Join-request gate: group uses "Approve new members". Spam/bots declined; clean profiles approved at once; the rest pick a role (= human check) → approved. (D-42)
 import { captcha, JOIN_ROLES, screenJoin } from "../_shared/screen.ts";
 import { kb } from "../_shared/tg.ts";
 import { type Ctx, upsertTgProfile } from "../_shared/service.ts";
@@ -22,10 +22,23 @@ export async function onJoinRequest(ctx: Ctx, req: Any) {
     await ctx.tg.call("declineChatJoinRequest", { chat_id: req.chat.id, user_id: u.id });
     return;
   }
+  // live data 7–8 Dec: 6 of 10 requesters never opened the bot DM → clean profiles are approved at once (spam still hits 3 strikes)
+  if (s.score < 15) return await approveJoin(ctx, Number(req.chat.id), u, jr.id, req.user_chat_id ?? u.id);
   const rows = JOIN_ROLES.map((r) => [{ text: r.label, data: `j:r:${jr.id}:${r.key}` }]);
   await ctx.tg.send(req.user_chat_id ?? u.id,
     `Hi ${u.first_name ?? ""}! Thanks for your request to join <b>Malaysia Dental Locum</b>.\n\nThis group is for the Malaysian dental community. Which best describes you?`,
     { reply_markup: kb(rows) });
+}
+
+const WELCOME_JOIN = "✅ Welcome to <b>Malaysia Dental Locum</b>!\n\n• Jobs: 🦷 Dentist · 🧑‍⚕️ DSA · 📋 Hiring topics (view + ✋ Apply)\n• Post a job: ✍️ Post Locum Job Listings or 💼 Post Hiring Ads\n• Get matching jobs by DM: tap Start below.";
+
+async function approveJoin(ctx: Ctx, chatId: number, u: Any, jrId: string | number, dm: number, editId?: number) {
+  await ctx.tg.call("approveChatJoinRequest", { chat_id: chatId, user_id: u.id });
+  await ctx.sql`update join_requests set status = 'approved', decided_at = now() where id = ${jrId}`;
+  await upsertTgProfile(ctx, u);
+  const markup = kb([[{ text: "🔔 Start: job alerts & posting", url: `https://t.me/${ctx.env.TG_BOT_USERNAME}?start=onb` }]]);
+  if (editId) await ctx.tg.edit(dm, editId, WELCOME_JOIN, { reply_markup: markup });
+  else await ctx.tg.send(dm, WELCOME_JOIN, { reply_markup: markup });
 }
 
 export async function onJoinCallback(ctx: Ctx, cq: Any, parts: string[]) {
@@ -44,10 +57,7 @@ export async function onJoinCallback(ctx: Ctx, cq: Any, parts: string[]) {
       return;
     }
     await ctx.sql`update join_requests set answer = ${val} where id = ${jrId}`;
-    const c = captcha(Number(jrId) * 7919 + 13);
-    await ctx.tg.edit(chat, cq.message.message_id, "Last step: please tap the 🦷 tooth.", {
-      reply_markup: kb([c.options.map((o, i) => ({ text: o, data: `j:c:${jrId}:${i}` }))]),
-    });
+    await approveJoin(ctx, Number(jr.chat_id), cq.from, jrId, chat, cq.message.message_id);   // role pick = the human check
     return;
   }
   if (kind === "c") {

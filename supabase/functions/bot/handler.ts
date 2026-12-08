@@ -143,9 +143,8 @@ async function onPrivate(ctx: Ctx, msg: Any) {
     return await askNextField(ctx, p, st.data.ref);
   }
   if (st?.step === "apc") {
-    const m = /(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{4})/.exec(text);
-    if (!m) return void await ctx.tg.send(tgId, "Please type the APC expiry date like 31/12/2026.");
-    const iso = `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}`;
+    const iso = parseApc(text);
+    if (!iso) return void await ctx.tg.send(tgId, "Please type the APC expiry date like 31/12/2026, or tap a button above.");
     if (isNaN(Date.parse(iso))) return void await ctx.tg.send(tgId, "That date is not valid. Example: 31/12/2026.");
     await ctx.sql`update profiles set apc_expiry = ${iso} where id = ${p.id}`;
     await clearStep(ctx, tgId);
@@ -190,6 +189,23 @@ async function onCvUpload(ctx: Ctx, p: Profile, d: Any) {
     { reply_markup: kb([[{ text: "✅ Accept", data: `acc:${a.id}` }, { text: "❌ Decline", data: `dec:${a.id}` }]]) });
 }
 
+/** APC expiry from free text: 31/12/2026 · 31-12-26 · 12/2026 · Dec 2026 → ISO date (month-only = last day of month). */
+export function parseApc(t: string): string | null {
+  const MON = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+  const yr = (y: string) => (y.length === 2 ? 2000 + Number(y) : Number(y));
+  const end = (y: number, m: number) => new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
+  let m = /(\d{1,2})[\/.\- ](\d{1,2})[\/.\- ](\d{4}|\d{2})\b/.exec(t);
+  if (m && +m[2] >= 1 && +m[2] <= 12 && +m[1] >= 1 && +m[1] <= 31) return `${yr(m[3])}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}`;
+  m = /\b(\d{1,2})[\/.\-](\d{4})\b/.exec(t);
+  if (m && +m[1] >= 1 && +m[1] <= 12) return end(+m[2], +m[1]);
+  m = /\b(\d{1,2}\s+)?([a-z]{3})[a-z]*\.?\s+(\d{4})\b/i.exec(t);
+  if (m && MON.includes(m[2].toLowerCase())) {
+    const mo = MON.indexOf(m[2].toLowerCase()) + 1;
+    return m[1] ? `${m[3]}-${String(mo).padStart(2, "0")}-${m[1].trim().padStart(2, "0")}` : end(+m[3], mo);
+  }
+  return null;
+}
+
 async function requireOnboarded(ctx: Ctx, p: Profile): Promise<boolean> {
   if (p.onboarded_at && (await hasConsent(ctx, p.id))) return true;
   await onStart(ctx, p, "");
@@ -200,11 +216,12 @@ async function onStart(ctx: Ctx, p: Profile, payload: string) {
   const tgId = Number(p.tg_user_id);
   if (payload) await setStep(ctx, tgId, "pending", { payload });
   if (payload.startsWith("ob_")) await audit(ctx, String(tgId), "onboard_link", "profile", p.id, { src: payload.slice(3, 30), returning: !!p.onboarded_at });
+  // posters finishing / managing their own post only need consent (given by posting), not the full member setup
+  if ((payload.startsWith("fin_") || payload.startsWith("mg_")) && (await hasConsent(ctx, p.id))) return await runPayload(ctx, p, payload);
   if (!(p.onboarded_at && (await hasConsent(ctx, p.id)))) {
-    await ctx.tg.send(tgId, WELCOME, { reply_markup: MENU(ctx.env) });
-    await ctx.tg.send(tgId, PRIVACY_SHORT.replace("{privacy_url}", ctx.env.PRIVACY_URL));
-    return void await ctx.tg.send(tgId, CONSENT_Q.platform_use,
-      { reply_markup: kb([[{ text: "✅ I agree", data: "c:platform_use:y" }, { text: "Not now", data: "c:platform_use:n" }]]) });
+    // one message: welcome + privacy notice + the single required consent (optional consents come at the end, never block)
+    return void await ctx.tg.send(tgId, `${WELCOME}\n\n${PRIVACY_SHORT.replace("{privacy_url}", ctx.env.PRIVACY_URL)}\n\n${CONSENT_Q.platform_use}`,
+      { reply_markup: kb([[{ text: "✅ Agree & continue", data: "c:platform_use:y" }], [{ text: "Not now", data: "c:platform_use:n" }]]) });
   }
   if (payload) return await runPayload(ctx, p, payload);
   return await showMenu(ctx, p);
@@ -230,14 +247,13 @@ async function onConsent(ctx: Ctx, p: Profile, cq: Any, purpose: string, yes: bo
   const tgId = Number(p.tg_user_id);
   await recordConsent(ctx, p.id, purpose, yes, "telegram", NOTICE_VERSION);
   await ctx.tg.edit(tgId, cq.message.message_id, `${CONSENT_Q[purpose]}\n→ ${yes ? "Yes" : "No"}`);
-  if (purpose === "platform_use") {
-    if (!yes) return void await ctx.tg.send(tgId, `No problem. You can still browse jobs in the group and at ${ctx.env.WEB_URL}. Tap /start any time to join.`);
-    return void await ctx.tg.send(tgId, CONSENT_Q.marketing, { reply_markup: kb([[{ text: "Yes", data: "c:marketing:y" }, { text: "No", data: "c:marketing:n" }]]) });
+  if (purpose !== "platform_use") return;   // optional opt-ins: recorded, nothing else to do (asked once after setup, or in /privacy)
+  if (!yes) return void await ctx.tg.send(tgId, `No problem. You can still browse jobs in the group and at ${ctx.env.WEB_URL}. Tap /start any time to join.`);
+  if (p.onboarded_at) {
+    const st = await getStep(ctx, tgId);
+    if (st?.step === "pending" && st.data.payload) return await runPayload(ctx, p, st.data.payload);
+    return await showMenu(ctx, p);
   }
-  if (purpose === "marketing") {
-    return void await ctx.tg.send(tgId, CONSENT_Q.third_party_sharing, { reply_markup: kb([[{ text: "Yes", data: "c:third_party_sharing:y" }, { text: "No", data: "c:third_party_sharing:n" }]]) });
-  }
-  if (p.onboarded_at) return await showMenu(ctx, p);
   await ctx.tg.send(tgId, "Who are you?", { reply_markup: kb(SEGMENTS.map((s) => [{ text: s.label, data: `seg:${s.key}` }])) });
 }
 
@@ -273,7 +289,10 @@ async function onHomeState(ctx: Ctx, p: Profile, cq: Any, stateId: number) {
     await ctx.tg.send(tgId, "✅ You're set up. Post a job any time by sending it to me, or in ✍️ Post Locum Job Listings in the group.", { reply_markup: MENU(ctx.env) });
   }
   const st = await getStep(ctx, tgId);
-  if (st?.step === "pending" && st.data.payload) return await runPayload(ctx, p2, st.data.payload);
+  if (st?.step === "pending" && st.data.payload) await runPayload(ctx, p2, st.data.payload);
+  await ctx.tg.send(tgId, "Optional (change any time in /privacy). Default is off:", { reply_markup: kb([
+    [{ text: "📣 Send me dental event & offer news", data: "c:marketing:y" }],
+    [{ text: "🤝 Share my name, role & area with verified suppliers", data: "c:third_party_sharing:y" }]]) });
 }
 
 // ───────── find jobs ─────────
@@ -313,12 +332,9 @@ async function startApply(ctx: Ctx, p: Profile, ref: string) {
   if (!l || l.status !== "open") return void await ctx.tg.send(tgId, "This listing is no longer open. 🔎 Find Jobs shows what's open now.");
   if (l.role_needed === "dentist" && p.role === "dentist" && !p.apc_expiry && l.kind !== "available") {
     await setStep(ctx, tgId, "apc", { ref });
-    return void await ctx.tg.send(tgId, "Before applying: what is your APC expiry date? (example: 31/12/2026)");
-  }
-  if (!p.phone) {
-    await setStep(ctx, tgId, "need_phone", { ref });
-    return void await ctx.tg.send(tgId, "Please share your phone number. It is sent only to the poster if they accept you.",
-      { reply_markup: { keyboard: [[{ text: "📞 Share my number", request_contact: true }]], resize_keyboard: true, one_time_keyboard: true } });
+    const y = new Date().getUTCFullYear();   // Malaysian APCs run per calendar year → expire 31 Dec
+    return void await ctx.tg.send(tgId, "Before applying: until when is your APC valid? Tap one, or type the date (e.g. 31/12/2026).",
+      { reply_markup: kb([[{ text: `📅 31 Dec ${y}`, data: `apc:${y}-12-31:${ref}` }, { text: `📅 31 Dec ${y + 1}`, data: `apc:${y + 1}-12-31:${ref}` }]]) });
   }
   try {
     const { id: appId, delivered } = await applyToListing(ctx, ref, p);
@@ -326,6 +342,9 @@ async function startApply(ctx: Ctx, p: Profile, ref: string) {
       ? `✅ Sent to the poster of <b>${ref}</b>.\nIf they accept, you'll get their contact here.`
       : `✅ Applied to <b>${ref}</b>.\nThe poster hasn't connected to this bot yet, so we've notified them in the group. If they accept, you'll get their contact here.`,
       { reply_markup: MENU(ctx.env) });
+    // phone is optional: without it the poster contacts you on Telegram after accepting
+    if (!p.phone) await ctx.tg.send(tgId, "📞 Optional: share your number so the clinic can call you after accepting. Without it they message you on Telegram.",
+      { reply_markup: { keyboard: [[{ text: "📞 Share my number", request_contact: true }], [{ text: "🔎 Find Jobs" }]], resize_keyboard: true, one_time_keyboard: true } });
     if (p.cv_file_id) await ctx.tg.send(tgId, `📄 Your saved CV (${esc(p.cv_file_name ?? "file")}) is attached to this application.`);
     else {
       await setStep(ctx, tgId, "cv", { ref, app_id: appId });
@@ -536,6 +555,12 @@ async function onCallback(ctx: Ctx, cq: Any) {
       catch (e) { await ctx.tg.send(chat, esc(friendly(e))); }
       return;
     case "my": return await manageListing(ctx, p, parts[1]);
+    case "apc": {   // one-tap APC expiry, then continue the application
+      await ctx.sql`update profiles set apc_expiry = ${parts[1]} where id = ${p.id}`;
+      await clearStep(ctx, chat);
+      await ctx.tg.edit(chat, cq.message.message_id, `APC valid until → ${parts[1].split("-").reverse().join("/")}`);
+      return await startApply(ctx, { ...p, apc_expiry: new Date(parts[1]) }, parts[2]);
+    }
     case "cv":
       if (parts[1] === "skip") { await clearStep(ctx, chat); return void await ctx.tg.send(chat, "No problem. You can add a CV any time with /cv.", { reply_markup: MENU(ctx.env) }); }
       if (parts[1] === "del") {

@@ -113,6 +113,9 @@ export async function expireJoins(ctx: Ctx): Promise<number> {
     await ctx.sql`update join_requests set status = 'expired', decided_at = now() where status = 'pending' and created_at < now() - interval '24 hours'`;
     return 0;
   }
+  const clean = await ctx.sql`update join_requests set status = 'approved', decided_at = now(), reasons = array_append(reasons, 'auto_clean')
+      where status = 'challenged' and score < 15 returning chat_id, tg_user_id`;
+  for (const c of clean) await ctx.tg.call("approveChatJoinRequest", { chat_id: Number(c.chat_id), user_id: Number(c.tg_user_id) });
   const stale = await ctx.sql`update join_requests set status = 'declined', decided_at = now(), reasons = array_append(reasons, 'no_answer_24h')
       where status = 'challenged' and created_at < now() - interval '24 hours' returning chat_id, tg_user_id`;
   for (const s of stale) await ctx.tg.call("declineChatJoinRequest", { chat_id: Number(s.chat_id), user_id: Number(s.tg_user_id) });
