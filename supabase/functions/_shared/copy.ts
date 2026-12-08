@@ -20,7 +20,7 @@ export const FIELD_PROMPT: Record<string, string> = {
   state: "Which state is the clinic in?",
   rate: "Please type the rate as a number. Examples: RM40/hr · RM350/day · 35% · RM40/hr or 35% whichever higher",
   date: "Which date(s)? Example: 12 Dec, 13 Dec 9am-6pm",
-  clinic: "What is the clinic name?",
+  clinic: "What is the clinic name? Type any name, e.g. Klinik Pergigian Ceria.",
 };
 
 export const RATE_HINT = "Common locum rates in the group: dentist RM35/hr or 35% (whichever higher), DSA RM12/hr or RM100/day. The amount is your choice.";

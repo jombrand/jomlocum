@@ -209,13 +209,14 @@ export function extractKind(text: string): Kind | undefined {
 }
 
 export function extractClinic(text: string): string | undefined {
-  const label = /(?:clinic|klinik|location|venue|at)\s*[:\-]\s*([^\n,|]{3,60})/i.exec(text);
+  const label = /(?:(?:clinic|klinik)(?:\s+name|\s+nama)?|nama\s+klinik|location|venue|at)\s*[:\-]\s*([^\n,|]{2,60})/i.exec(text);   // any name after a Clinic label is accepted (owner 8 Dec)
   const malay = /((?:klinik (?:pergigian|gigi)|pusat pergigian|\bKP(?= [A-Z]))\s+[A-Za-z0-9&'.\- ]{2,40})/i.exec(text.replace(/(pergigian|gigi)[ \t]*\n[ \t]*/gi, "$1 "));
   const named = malay ?? /((?<![A-Za-z])(?!(?:Locum|Urgent|Hiring|Need|Looking)\b)[A-Z][A-Za-z0-9&'.\-]*(?:[ \t]+[A-Z][A-Za-z0-9&'.\-]*){0,4}[ \t]+(?:(?:Dental|DENTAL)(?:[ \t]+(?:Clinic|Centre|Center|Care|Studio|Group|Specialist|CLINIC|CARE))?|Dentistry|Smiles?(?: Studio)?))\b(?![ \t]+(?:Surgery|Assistant|Nurse))/.exec(text);
   // "Location: Bandar Dato Onn" is a place, not a clinic: a label value must name a clinic
-  const lab = label && (/^(clinic|klinik)/i.test(label[0]) || /klinik|clinic|dental|pergigian|dentist/i.test(label[1])) ? label[1] : undefined;
+  const lab = label && (/^(clinic|klinik|nama\s+klinik)/i.test(label[0]) || /klinik|clinic|dental|pergigian|dentist/i.test(label[1])) ? label[1] : undefined;
   const loose = /\b([A-Z][A-Za-z]+(?:DENTAL|Dental))\s+(?:KLINIK|Klinik|CLINIC|Clinic)(?:\s+[A-Z][A-Za-z]+){0,4}/.exec(text);   // "UNIDENTAL KLINIK BANDAR SERI PUTRA"
-  const pick = named?.[1] ?? lab ?? loose?.[0];
+  const explicit = label && /^(clinic|klinik|nama\s+klinik)/i.test(label[0]) ? label[1].trim() : undefined;
+  const pick = explicit ?? named?.[1] ?? lab ?? loose?.[0];
   if (!pick) return undefined;
   return pick.replace(/^KP\s+/i, "Klinik Pergigian ").replace(/\s+(?:is|at|in|@|looking|needs?|hiring|urgently).*$/i, "").trim().slice(0, 60);
 }

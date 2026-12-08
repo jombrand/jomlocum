@@ -339,3 +339,11 @@ Deno.test("events: fixed-format date only (DD/MM/YYYY), real + future dates, opt
   for (const bad of ["Title: A\nDate: 19 Dec 2026", "Title: A\nDate: next Saturday", "Title: A\nDate: 31/02/2027", "Title: A\nDate: 1/12/2026", "Date: 19/12/2026", "Title: A\nTime: 9am"])
     assert("error" in parseEventPost(bad, now), bad);
 });
+
+Deno.test("clinic: any name after a Clinic label is accepted (owner 8 Dec)", async () => {
+  const { extractClinic } = await import("../_shared/extract.ts");
+  assertEquals(extractClinic("Clinic name: Ceria\nRate RM40"), "Ceria");
+  assertEquals(extractClinic("Nama klinik: Gigi Ana"), "Gigi Ana");
+  assertEquals(extractClinic("Clinic: ABC"), "ABC");
+  assertEquals(extractClinic("Location: Bandar Dato Onn"), undefined);
+});
