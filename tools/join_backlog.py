@@ -33,7 +33,7 @@ def screen(u, bio: str):
     if SPAM.search(name) or SPAM.search(u.username or ""): score += 60; why.append("spam_name")
     if bio and (SPAM.search(bio) or LINK.search(bio)): score += 60; why.append("spam_bio")
     if LINK.search(name): score += 60; why.append("link_in_name")
-    if not re.search(r"[a-z]", name, re.I): score += 15; why.append("no_latin_name")
+    if not re.search(r"[a-z]", name, re.I): score += 10; why.append("no_latin_name")   # same as bot (D-43)
     if not u.username: score += 5; why.append("no_username")
     return ("DECLINE" if score >= 60 else "APPROVE" if score < 15 else "KEEP"), score, why
 
