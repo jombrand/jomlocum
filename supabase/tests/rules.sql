@@ -146,11 +146,11 @@ begin
   perform pg_temp.expect_error(format($q$select fn_submit_details(%L, '{"full_name":"Dr Aina Rahman","workplace":"Klinik X","phone":"0123456789","email":"a@b.my","roles":[]}')$q$, ss_p), 'at least one role');
   perform fn_submit_details(ss_p, '{"full_name":"Dr Aina Rahman","workplace":"Klinik Aina, Bangi","phone":"+60 12-345 6789","email":"Aina@Example.my","mdc_no":"12345","roles":[{"role":"dentist","years":"6"},{"role":"clinic","years":"2"}]}');
   assert (select role = 'dentist' and segment = 'gdp' and phone = '+60123456789' and email = 'aina@example.my' and years_experience = 6
-            and details_submitted_at is not null and verification_status = 'pending' and display_name = 'Dr Aina Rahman' from profiles where id = ss_p);
+            and details_submitted_at is not null and verification_status = 'unverified' and mdc_reg_no = '12345' and display_name = 'Dr Aina Rahman' from profiles where id = ss_p);
   assert fn_has_role(ss_p, 'clinic') and fn_has_role(ss_p, 'dentist') and not fn_has_role(ss_p, 'supplier');
-  assert (select count(*) from verifications where profile_id = ss_p and kind = 'mdc' and number = '12345') = 1;
+  assert not exists (select 1 from verifications where profile_id = ss_p and kind = 'mdc'), 'MDC is self-declared (D-44), no admin check';
   perform fn_submit_details(ss_p, '{"full_name":"Dr Aina Rahman","workplace":"Klinik Aina","phone":"0123456789","email":"a@b.my","mdc_no":"12345","roles":[{"role":"dentist","years":"6"},{"role":"clinic","years":"2"}]}');
-  assert (select count(*) from verifications where profile_id = ss_p and kind = 'mdc') = 1, 'no duplicate MDC check';
+  assert (select mdc_reg_no from profiles where id = ss_p) = '12345';
   -- dentist + clinic owner may contact available locums (clinic capability via profile_roles)
   assert (fn_export_profile(ss_p)->'roles') is not null;
 

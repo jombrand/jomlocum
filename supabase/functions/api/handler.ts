@@ -285,7 +285,7 @@ async function route(ctx: Ctx, req: Request, m: string, path: string, q: URLSear
   // ── verification (number-based; admin checks MDC / KKM / SSM registers)
   if (path === "/verifications" && m === "POST") {
     const p = await meConsented(ctx, req);
-    const kinds: Record<string, string[]> = { dentist: ["apc", "mdc"], dsa: ["dsa_cert"], clinic: ["kkm_reg", "ssm"], supplier: ["ssm"] };
+    const kinds: Record<string, string[]> = { dentist: ["apc"], dsa: ["dsa_cert"], clinic: ["kkm_reg", "ssm"], supplier: ["ssm"] };
     const myRoles = await sql`select role from profile_roles where profile_id = ${p.id}`;
     const allowed = [p.role, ...myRoles.map((r) => r.role)].flatMap((r) => kinds[r ?? ""] ?? []);
     if (!allowed.includes(b.kind)) throw new HttpError(400, "This document type does not match your role.");

@@ -5,7 +5,7 @@ import type { Session } from "../App";
 
 const ROLE_LABEL: Record<Role, string> = { dentist: "Dentist", dsa: "DSA", clinic: "Clinic owner", supplier: "Supplier" };
 const VERIF: Record<Role, [string, string][]> = {
-  dentist: [["apc", "APC number (Annual Practising Certificate)"], ["mdc", "MDC full registration number"]],
+  dentist: [["apc", "APC number (Annual Practising Certificate)"]],
   dsa: [["dsa_cert", "DSA certificate number"]],
   clinic: [["kkm_reg", "KKM registration (Act 586)"], ["ssm", "SSM number"]],
   supplier: [["ssm", "SSM number"]],

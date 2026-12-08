@@ -39,7 +39,7 @@ export default function Details({ s, first }: { s: Session; first?: boolean }) {
       await api("/me/consent", { method: "POST", body: consent });
       await api("/me/details", { method: "POST", body: { ...f, mdc_no: needMdc ? f.mdc_no : "", roles: picked.map((r) => ({ role: r, years: years[r] })) } });
       await s.refresh();
-      setMsg({ k: "ok", t: needMdc ? "Saved. Our admin checks your MDC number against the register (usually within 2 working days)." : "Saved." });
+      setMsg({ k: "ok", t: "Saved." });
       // first run: stay on the screen the member was opening (it re-renders now that details are complete)
     } catch (e) { setMsg({ k: "error", t: (e as Error).message }); }
     setBusy(false);
@@ -70,7 +70,7 @@ export default function Details({ s, first }: { s: Session; first?: boolean }) {
       {isDentist && <div className="grid2">
         <Field label="Dentist type"><select value={f.dentist_segment} onChange={(e) => set({ dentist_segment: e.target.value })}>
           {DENTIST_TYPES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></Field>
-        {needMdc && <Field label="MDC registration no." hint="Malaysian Dental Council full registration. Checked by our admin."><input required pattern="[A-Za-z0-9/\- ]{3,20}" value={f.mdc_no} onChange={(e) => set({ mdc_no: e.target.value })} /></Field>}
+        {needMdc && <Field label="MDC registration no." hint="Malaysian Dental Council full registration. Self-declared."><input required pattern="[A-Za-z0-9/\- ]{3,20}" value={f.mdc_no} onChange={(e) => set({ mdc_no: e.target.value })} /></Field>}
       </div>}
 
       <Field label="Current workplace" hint='Clinic or company name, e.g. "Klinik Pergigian Senyum, Puchong"'><input required minLength={2} maxLength={120} autoComplete="organization" value={f.workplace} onChange={(e) => set({ workplace: e.target.value })} /></Field>

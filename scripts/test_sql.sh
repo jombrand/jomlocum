@@ -15,5 +15,6 @@ $PSQL -q -v ON_ERROR_STOP=1 -d $DB -f supabase/migrations/0009_cv.sql
 $PSQL -q -v ON_ERROR_STOP=1 -d $DB -f supabase/migrations/0010_backfill_cards.sql
 $PSQL -q -v ON_ERROR_STOP=1 -d $DB -f supabase/migrations/0011_admin_watch.sql
 $PSQL -q -v ON_ERROR_STOP=1 -d $DB -f supabase/migrations/0012_feedback.sql
+$PSQL -q -v ON_ERROR_STOP=1 -d $DB -f supabase/migrations/0013_mdc_self_declared.sql
 $PSQL -q -v ON_ERROR_STOP=1 -d $DB -f supabase/seed/seed.sql
 $PSQL -q -v ON_ERROR_STOP=1 -d $DB -f supabase/tests/rules.sql
