@@ -19,6 +19,9 @@ export async function adminWatch(ctx: Ctx): Promise<{ notified: number }> {
   for (const l of await ctx.sql`select ref, updated_at from listings where status = 'pending_review' and updated_at < now() - interval '15 minutes'`)
     items.push({ kind: "listing", item: l.ref, text: `📝 <b>Post waiting for review</b> · ${l.ref} · ${ago(l.updated_at)}\nSend /queue to see the full card.`,
       buttons: [{ text: "✅ Approve", data: `adm:ok:${l.ref}` }, { text: "⛔ Reject", data: `adm:rej:${l.ref}` }] });
+  for (const d of await ctx.sql`select l.ref, l.missing_fields, l.created_at, p.tg_user_id, p.display_name, p.tg_started_bot from listings l join profiles p on p.id = l.poster_id
+      where l.status = 'draft' and l.created_at < now() - interval '15 minutes' and l.created_at > now() - interval '48 hours'`)
+    items.push({ kind: "draft", item: d.ref, text: `📝 <b>Post not finished</b> · ${d.ref} · ${ago(d.created_at)}\nMissing: ${esc((d.missing_fields ?? []).join(", ") || "?")}\nPoster: <a href="tg://user?id=${d.tg_user_id}">${esc(d.display_name ?? "member")}</a>${d.tg_started_bot ? "" : " (never opened the bot, so it can't DM them)"}\nTap the name to help them finish. Auto-cancelled after 48 h.` });
   for (const p of await ctx.sql`select id, ref, coalesce(topic, 'promos') topic, left(text, 300) body, created_at from promos where status = 'pending' and created_at < now() - interval '15 minutes'`)
     items.push({ kind: "promo", item: p.id, text: `${p.topic === "events" ? "📅 <b>Event" : "🛍 <b>Promo"} waiting for approval</b> · ${p.ref} · ${ago(p.created_at)}\n\n${esc(p.body)}`,
       buttons: [{ text: "✅ Approve", data: `adm:pok:${p.id}` }, { text: "⛔ Reject", data: `adm:prej:${p.id}` }] });

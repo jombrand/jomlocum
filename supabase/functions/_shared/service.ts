@@ -247,6 +247,7 @@ export function applicantSummary(p: Partial<Profile>): string {
     clinic_provider: "Clinic owner", clinic_manager: "Clinic manager" };
   const lines = [`👤 <b>${esc(p.display_name ?? "Member")}</b>${p.verification_status === "verified" ? " ✅ verified" : ""}`];
   if (p.segment) lines.push(`🎓 ${seg[p.segment] ?? p.segment}${p.specialty ? ` · ${esc(p.specialty)}` : ""}`);
+  if (p.apc_expiry) { const d = new Date(p.apc_expiry as unknown as string); lines.push(`🪪 APC valid to ${String(d.getUTCMonth() + 1).padStart(2, "0")}/${d.getUTCFullYear()} (self-declared)`); }
   if (p.years_experience != null) lines.push(`🗓 ${p.years_experience} years experience`);
   if (p.rating_count) lines.push(`⭐ ${Number(p.rating_avg).toFixed(1)} (${p.rating_count} reviews)`);
   if (p.cv_file_id) lines.push("📄 CV attached");

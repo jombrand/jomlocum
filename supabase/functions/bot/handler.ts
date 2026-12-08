@@ -177,6 +177,7 @@ async function onCvUpload(ctx: Ctx, p: Profile, d: Any) {
   const name = String(d.file_name ?? "CV").slice(0, 120);
   await ctx.sql`update profiles set cv_file_id = ${d.file_id}, cv_file_name = ${name}, cv_mime = ${d.mime_type}, cv_uploaded_at = now() where id = ${p.id}`;
   await ctx.tg.send(tgId, CV_SAVED, { reply_markup: MENU(ctx.env) });
+  await askOptIns(ctx, p);
   const st = await getStep(ctx, tgId);
   if (st?.step !== "cv") return;
   await clearStep(ctx, tgId);
@@ -279,6 +280,17 @@ async function statePicker(ctx: Ctx, chat: number, text: string, data: (id: numb
   await ctx.tg.send(chat, text, { reply_markup: kb(rows) });
 }
 
+/** Optional opt-ins, asked once (skipped while someone is mid-task; asked after their CV step instead). */
+async function askOptIns(ctx: Ctx, p: Profile) {
+  const [had] = await ctx.sql`select 1 from consent_log where profile_id = ${p.id} and purpose <> 'platform_use' limit 1`;
+  const [asked] = await ctx.sql`select 1 from audit_log where actor = ${"tg:" + p.tg_user_id} and action = 'optins_asked' limit 1`;
+  if (had || asked) return;
+  await ctx.sql`insert into audit_log (actor, action, entity, entity_id) values (${"tg:" + p.tg_user_id}, 'optins_asked', 'profile', ${p.id})`;
+  await ctx.tg.send(Number(p.tg_user_id), "Optional (change any time in /privacy). Default is off:", { reply_markup: kb([
+    [{ text: "📣 Send me dental event & offer news", data: "c:marketing:y" }],
+    [{ text: "🤝 Share my name, role & area with verified suppliers", data: "c:third_party_sharing:y" }]]) });
+}
+
 async function onHomeState(ctx: Ctx, p: Profile, cq: Any, stateId: number) {
   const tgId = Number(p.tg_user_id);
   const [p2] = await ctx.sql<Profile[]>`update profiles set home_region_id = ${stateId}, onboarded_at = coalesce(onboarded_at, now()) where id = ${p.id} returning *`;
@@ -288,17 +300,20 @@ async function onHomeState(ctx: Ctx, p: Profile, cq: Any, stateId: number) {
     const role = p2.role === "dentist" ? "dentist" : "dsa";
     await ctx.sql`insert into saved_searches (profile_id, role_needed, state_ids) select ${p.id}, ${role}::role_needed, ${[stateId]}
                   where not exists (select 1 from saved_searches where profile_id = ${p.id})`;
+  }
+  // Came here to do something (apply / finish a post / see applicants)? Do it now — no detours (phone is asked after applying).
+  const st = await getStep(ctx, tgId);
+  const busy = st?.step === "pending" && st.data.payload;
+  if (["dentist", "dsa"].includes(p2.role ?? "")) {
+    const role = p2.role === "dentist" ? "dentist" : "dsa";
     await ctx.tg.send(tgId, `✅ You're set up.\n🔔 Job alerts are ON for ${role === "dentist" ? "dentist" : "DSA"} jobs in ${r.name}. Change them in 🔔 Job Alerts.`, { reply_markup: MENU(ctx.env) });
-    await ctx.tg.send(tgId, "Share your phone number so clinics can reach you after you are accepted (never shown publicly).",
+    if (!busy) await ctx.tg.send(tgId, "Share your phone number so clinics can reach you after you are accepted (never shown publicly).",
       { reply_markup: { keyboard: [[{ text: "📞 Share my number", request_contact: true }], [{ text: "🔎 Find Jobs" }]], resize_keyboard: true, one_time_keyboard: true } });
   } else {
     await ctx.tg.send(tgId, "✅ You're set up. Post a job any time by sending it to me, or in ✍️ Post Locum Job Listings in the group.", { reply_markup: MENU(ctx.env) });
   }
-  const st = await getStep(ctx, tgId);
-  if (st?.step === "pending" && st.data.payload) await runPayload(ctx, p2, st.data.payload);
-  await ctx.tg.send(tgId, "Optional (change any time in /privacy). Default is off:", { reply_markup: kb([
-    [{ text: "📣 Send me dental event & offer news", data: "c:marketing:y" }],
-    [{ text: "🤝 Share my name, role & area with verified suppliers", data: "c:third_party_sharing:y" }]]) });
+  if (busy) return void await runPayload(ctx, p2, st.data.payload);
+  await askOptIns(ctx, p2);
 }
 
 // ───────── find jobs ─────────
@@ -571,7 +586,7 @@ async function onCallback(ctx: Ctx, cq: Any) {
       return await startApply(ctx, { ...p, apc_expiry: new Date(parts[1]) }, parts[2]);
     }
     case "cv":
-      if (parts[1] === "skip") { await clearStep(ctx, chat); return void await ctx.tg.send(chat, "No problem. You can add a CV any time with /cv.", { reply_markup: MENU(ctx.env) }); }
+      if (parts[1] === "skip") { await clearStep(ctx, chat); await ctx.tg.send(chat, "No problem. You can add a CV any time with /cv.", { reply_markup: MENU(ctx.env) }); return void await askOptIns(ctx, p); }
       if (parts[1] === "del") {
         await ctx.sql`update profiles set cv_file_id = null, cv_file_name = null, cv_mime = null, cv_uploaded_at = null where id = ${p.id}`;
         await audit(ctx, String(chat), "cv_delete", "profile", p.id);

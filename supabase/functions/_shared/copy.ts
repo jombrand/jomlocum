@@ -38,9 +38,9 @@ Kami mengumpul ID Telegram, butiran profil yang anda berikan dan siaran anda unt
 Full notice / Notis penuh: {privacy_url}`;
 
 export const CONSENT_Q: Record<string, string> = {
-  platform_use: "1/3 · Do you agree to the privacy notice so we can run your account? (required)",
-  marketing: "2/3 · May we send you occasional news about dental events and offers? (optional)",
-  third_party_sharing: "3/3 · May we share your name, role and area with verified dental suppliers and event organisers? Your phone number is never shared. (optional)",
+  platform_use: "Do you agree to the privacy notice so we can run your account? (required)",
+  marketing: "May we send you occasional news about dental events and offers? (optional)",
+  third_party_sharing: "May we share your name, role and area with verified dental suppliers and event organisers? Your phone number is never shared. (optional)",
 };
 
 export const SEGMENTS = [

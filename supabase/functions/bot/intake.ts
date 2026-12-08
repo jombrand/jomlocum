@@ -92,7 +92,7 @@ export async function handleIntake(ctx: Ctx, msg: Msg, opts: { viaDm?: boolean; 
     const r = await ctx.tg.send(ctx.env.TG_GROUP_ID,
       `${mention(from)}, your post needs ${missing.length === 1 ? "one more detail" : "a few more details"} (${missing.join(", ")}). Tap below to finish it in 10 seconds.`,
       { message_thread_id: thread, reply_markup: kb([[{ text: "✍️ Finish my post", url: `https://t.me/${ctx.env.TG_BOT_USERNAME}?start=fin_${l.ref}` }]]) });
-    if (r.ok && r.result) await scheduleDelete(ctx, ctx.env.TG_GROUP_ID, r.result.message_id, 600);
+    if (r.ok && r.result) await scheduleDelete(ctx, ctx.env.TG_GROUP_ID, r.result.message_id, 7200);   // 2 h: easy to miss in 10 min
   }
 }
 
