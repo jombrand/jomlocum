@@ -6,10 +6,11 @@ import { esc, renderCard } from "../_shared/card.ts";
 import { kb } from "../_shared/tg.ts";
 import {
   type Ctx, type Profile, upsertTgProfile, logModeration, createListing, findDuplicate, publishListing, hasConsent,
-  recordConsent, scheduleDelete, cardRow, audit, canPostJobs,
+  recordConsent, scheduleDelete, cardRow, audit, postBlock,
 } from "../_shared/service.ts";
 import { extract, extractDates, extractRate, extractTime, missingFields } from "../_shared/extract.ts";
 import { STATE_NAMES } from "../_shared/geo.ts";
+import { startClinic } from "./clinic.ts";
 
 // deno-lint-ignore no-explicit-any
 type Msg = any;
@@ -66,14 +67,23 @@ export async function handleIntake(ctx: Ctx, msg: Msg, opts: { viaDm?: boolean; 
   if (!(await hasConsent(ctx, p.id))) await recordConsent(ctx, p.id, "platform_use", true, "telegram", NOTICE_VERSION, "conduct");
 
   // D-45: job posts need a clinic / supplier role. Keep the text and ask once (1 tap), then post it.
-  if (x.kind !== "available" && !(await canPostJobs(ctx, p.id))) {
-    await ctx.sql`insert into bot_state (tg_user_id, step, data) values (${p.tg_user_id}, 'post_role', ${ctx.sql.json({ text, kindHint: opts.kindHint ?? null, roleHint: opts.roleHint ?? null } as never)})
+  // D-46: a clinic without clinic details gives them first (name, phone, email), then the post goes live.
+  const block = x.kind === "available" ? null : await postBlock(ctx, p.id);
+  if (block) {
+    const held = { text, kindHint: opts.kindHint ?? null, roleHint: opts.roleHint ?? null };
+    await ctx.sql`insert into bot_state (tg_user_id, step, data) values (${p.tg_user_id}, 'post_role', ${ctx.sql.json(held as never)})
                   on conflict (tg_user_id) do update set step = excluded.step, data = excluded.data, updated_at = now()`;
-    if (p.tg_started_bot && (await ctx.tg.send(Number(p.tg_user_id), POST_ROLE_Q, { reply_markup: POST_ROLE_KB })).ok) {
+    if (block === "clinic" && p.tg_started_bot) {
+      await startClinic(ctx, p, "post", held);
+      if (!opts.viaDm) await notifyPoster(ctx, { ...p, tg_started_bot: false }, thread, `${mention(from)}, I sent you a DM: add your clinic details and your post goes live.`, undefined, 120);
+      return;
+    }
+    if (block === "role" && p.tg_started_bot && (await ctx.tg.send(Number(p.tg_user_id), POST_ROLE_Q, { reply_markup: POST_ROLE_KB })).ok) {
       if (!opts.viaDm) await notifyPoster(ctx, { ...p, tg_started_bot: false }, thread, `${mention(from)}, I sent you a DM: one tap to post your job.`, undefined, 120);
       return;
     }
-    const r = await ctx.tg.send(ctx.env.TG_GROUP_ID, `${mention(from)}, only clinics, suppliers and event organisers can post jobs. Tap below to confirm and your post goes up.`,
+    const r = await ctx.tg.send(ctx.env.TG_GROUP_ID, block === "clinic" ? `${mention(from)}, add your clinic details once (name, phone, email) and your post goes up. Tap below.`
+      : `${mention(from)}, only clinics, suppliers and event organisers can post jobs. Tap below to confirm and your post goes up.`,
       { message_thread_id: thread, reply_markup: kb([[{ text: "🏥 Confirm & post", url: `https://t.me/${ctx.env.TG_BOT_USERNAME}?start=pr` }]]) });
     if (r.ok && r.result) await scheduleDelete(ctx, ctx.env.TG_GROUP_ID, r.result.message_id, 7200);
     return;

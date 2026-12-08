@@ -20,6 +20,8 @@ export default function Details({ s, first }: { s: Session; first?: boolean }) {
   const [f, setF] = useState({
     full_name: me.full_name ?? "", workplace: me.workplace ?? "", phone: me.phone ?? "", email: me.email ?? "", mdc_no: me.mdc_no ?? "",
     dentist_segment: me.role === "dentist" ? me.segment ?? "gdp" : "gdp", home_region_id: me.home_region_id ? String(me.home_region_id) : "",
+    clinic_name: me.org?.kind === "clinic" ? me.org.name ?? "" : "", clinic_phone: me.org?.kind === "clinic" ? me.org.phone ?? "" : "",
+    clinic_email: me.org?.kind === "clinic" ? me.org.email ?? "" : "",
   });
   const [consent, setConsent] = useState({ platform_use: !!me.consent.platform_use, marketing: !!me.consent.marketing, third_party_sharing: !!me.consent.third_party_sharing });
   const [msg, setMsg] = useState<{ k: "ok" | "error"; t: string } | null>(null);
@@ -28,6 +30,7 @@ export default function Details({ s, first }: { s: Session; first?: boolean }) {
   const picked = ROLES.map(([r]) => r).filter((r) => r in years);
   const toggle = (r: Role) => setYears((y) => { const n = { ...y }; if (r in n) delete n[r]; else n[r] = ""; return n; });
   const isDentist = "dentist" in years;
+  const isClinic = "clinic" in years;   // D-46: clinic name, phone, email required (self-declared)
   const needMdc = isDentist && ["gdp", "specialist"].includes(f.dentist_segment);
 
   const submit = async (e: React.FormEvent) => {
@@ -66,6 +69,15 @@ export default function Details({ s, first }: { s: Session; first?: boolean }) {
           })}
         </div>
       </fieldset>
+
+      {isClinic && <fieldset className="field">
+        <legend>🏥 Clinic details <small className="muted">(required for clinics · self-declared · shown to members you accept)</small></legend>
+        <Field label="Clinic name"><input required minLength={3} maxLength={100} placeholder="Klinik Pergigian XXX" autoComplete="organization" value={f.clinic_name} onChange={(e) => set({ clinic_name: e.target.value })} /></Field>
+        <div className="grid2">
+          <Field label="Clinic phone number"><input required type="tel" inputMode="tel" placeholder="03-1234 5678" value={f.clinic_phone} onChange={(e) => set({ clinic_phone: e.target.value })} /></Field>
+          <Field label="Clinic email"><input required type="email" placeholder="admin@klinikpergigianxxx.my" value={f.clinic_email} onChange={(e) => set({ clinic_email: e.target.value })} /></Field>
+        </div>
+      </fieldset>}
 
       {isDentist && <div className="grid2">
         <Field label="Dentist type"><select value={f.dentist_segment} onChange={(e) => set({ dentist_segment: e.target.value })}>

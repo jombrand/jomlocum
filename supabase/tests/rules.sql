@@ -38,6 +38,16 @@ begin
     select id,'platform_use',true,'v1','telegram' from profiles;
   update profiles set phone = '+601200000' || tg_user_id;   -- D-45: phone required to apply
 
+  -- T0 D-46: clinic must register clinic name/phone/email before posting jobs (self-declared, format checks)
+  perform pg_temp.expect_error(format($q$insert into listings(kind,role_needed,poster_id,clinic_name,source) values ('locum_vacancy','dentist',%L,'K','web')$q$, clinic), 'clinic details');
+  perform pg_temp.expect_error(format($q$select fn_save_clinic(%L, 'KP', '0312345678', 'a@b.my')$q$, clinic), 'clinic name');
+  perform pg_temp.expect_error(format($q$select fn_save_clinic(%L, 'Klinik Pergigian A', '123', 'a@b.my')$q$, clinic), 'clinic phone');
+  perform pg_temp.expect_error(format($q$select fn_save_clinic(%L, 'Klinik Pergigian A', '03-1234 5678', 'nope')$q$, clinic), 'clinic email');
+  perform fn_save_clinic(clinic, 'Klinik Pergigian A', '03-1234 5678', 'Admin@KlinikA.my');
+  assert fn_clinic_ready(clinic) and (select phone = '+60312345678' and email = 'admin@klinika.my' from orgs where created_by = clinic);
+  perform fn_save_clinic(clinic, 'Klinik Pergigian A Sdn Bhd', '03-1234 5678', 'admin@klinika.my');
+  assert (select count(*) from orgs where created_by = clinic) = 1, 'clinic org updated, not duplicated';
+
   -- T1 segment/role coherence
   perform pg_temp.expect_error($q$insert into profiles(role,segment) values ('dsa','gdp')$q$, 'violates check');
 
@@ -147,16 +157,17 @@ begin
 
   -- T19 web details: validation, multi-role, MDC → verification queue
   insert into profiles(tg_user_id, display_name) values (900, null) returning id into ss_p;
+  perform pg_temp.expect_error(format($q$select fn_submit_details(%L, '{"full_name":"Dr Aina Rahman","workplace":"Klinik X","phone":"0123456789","email":"a@b.my","roles":[{"role":"clinic","years":"5"}]}')$q$, ss_p), 'clinic name');
   perform pg_temp.expect_error(format($q$select fn_submit_details(%L, '{"full_name":"Dr Aina Rahman","workplace":"Klinik X","phone":"0123456789","email":"a@b.my","roles":[{"role":"dentist","years":"5"}]}')$q$, ss_p), 'MDC registration');
   perform pg_temp.expect_error(format($q$select fn_submit_details(%L, '{"full_name":"Dr Aina Rahman","workplace":"Klinik X","phone":"12","email":"a@b.my","roles":[{"role":"dsa","years":"5"}]}')$q$, ss_p), 'phone');
   perform pg_temp.expect_error(format($q$select fn_submit_details(%L, '{"full_name":"Dr Aina Rahman","workplace":"Klinik X","phone":"0123456789","email":"nope","roles":[{"role":"dsa","years":"5"}]}')$q$, ss_p), 'email');
   perform pg_temp.expect_error(format($q$select fn_submit_details(%L, '{"full_name":"Dr Aina Rahman","workplace":"Klinik X","phone":"0123456789","email":"a@b.my","roles":[]}')$q$, ss_p), 'at least one role');
-  perform fn_submit_details(ss_p, '{"full_name":"Dr Aina Rahman","workplace":"Klinik Aina, Bangi","phone":"+60 12-345 6789","email":"Aina@Example.my","mdc_no":"12345","roles":[{"role":"dentist","years":"6"},{"role":"clinic","years":"2"}]}');
+  perform fn_submit_details(ss_p, '{"full_name":"Dr Aina Rahman","workplace":"Klinik Aina, Bangi","phone":"+60 12-345 6789","email":"Aina@Example.my","mdc_no":"12345","clinic_name":"Klinik Aina","clinic_phone":"03-5555 1234","clinic_email":"klinik@aina.my","roles":[{"role":"dentist","years":"6"},{"role":"clinic","years":"2"}]}');
   assert (select role = 'dentist' and segment = 'gdp' and phone = '+60123456789' and email = 'aina@example.my' and years_experience = 6
             and details_submitted_at is not null and verification_status = 'unverified' and mdc_reg_no = '12345' and display_name = 'Dr Aina Rahman' from profiles where id = ss_p);
   assert fn_has_role(ss_p, 'clinic') and fn_has_role(ss_p, 'dentist') and not fn_has_role(ss_p, 'supplier');
   assert not exists (select 1 from verifications where profile_id = ss_p and kind = 'mdc'), 'MDC is self-declared (D-44), no admin check';
-  perform fn_submit_details(ss_p, '{"full_name":"Dr Aina Rahman","workplace":"Klinik Aina","phone":"0123456789","email":"a@b.my","mdc_no":"12345","roles":[{"role":"dentist","years":"6"},{"role":"clinic","years":"2"}]}');
+  perform fn_submit_details(ss_p, '{"full_name":"Dr Aina Rahman","workplace":"Klinik Aina","phone":"0123456789","email":"a@b.my","mdc_no":"12345","clinic_name":"Klinik Aina","clinic_phone":"03-5555 1234","clinic_email":"klinik@aina.my","roles":[{"role":"dentist","years":"6"},{"role":"clinic","years":"2"}]}');
   assert (select mdc_reg_no from profiles where id = ss_p) = '12345';
   -- dentist + clinic owner may contact available locums (clinic capability via profile_roles)
   assert (fn_export_profile(ss_p)->'roles') is not null;

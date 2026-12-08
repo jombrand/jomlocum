@@ -74,6 +74,7 @@ Deno.test({ name: "e2e: onboarding → intake → card → alert → apply → a
   const clinic = user(3001, "Klinik Senyum");
   // D-45: only clinics post jobs → this member registered as a clinic (e.g. on the web) but never started the bot
   await sql`insert into profiles (tg_user_id, role, segment, display_name) values (${clinic.id}, 'clinic', 'clinic_provider', 'Klinik Senyum')`;
+  await sql`select fn_save_clinic(id, 'Klinik Pergigian Senyum', '03-8000 1234', 'admin@senyum.my') from profiles where tg_user_id = ${clinic.id}`;
   calls.length = 0;
   await handleUpdate(ctx, groupMsg(clinic, 10, `URGENT LOCUM DENTIST NEEDED
 📍 Klinik Pergigian Senyum, Puchong
@@ -345,8 +346,13 @@ APC valid until: 31/12/2027`));
   assertEquals(badDet.status, 400); assert(badDet.body.error.includes("MDC"), badDet.body.error);
   const det = await call("POST", "/me/details", { full_name: "Dr Aisyah Rahman", workplace: "Klinik Senyum", phone: "012-345 6789", email: "aisyah@example.my",
     mdc_no: "12345", roles: [{ role: "dentist", years: 6 }, { role: "clinic", years: 2 }] }, drAuth);
-  assertEquals(det.status, 200, JSON.stringify(det.body));
-  assert(det.body.details_complete && det.body.roles.length === 2 && det.body.phone === "+60123456789");
+  assertEquals(det.status, 400, "D-46: clinic role needs clinic details"); assert(det.body.error.includes("clinic name"), det.body.error);
+  const det2 = await call("POST", "/me/details", { full_name: "Dr Aisyah Rahman", workplace: "Klinik Senyum", phone: "012-345 6789", email: "aisyah@example.my",
+    mdc_no: "12345", clinic_name: "Klinik Pergigian Aisyah", clinic_phone: "03-3333 4444", clinic_email: "hello@aisyah.my",
+    roles: [{ role: "dentist", years: 6 }, { role: "clinic", years: 2 }] }, drAuth);
+  assertEquals(det2.status, 200, JSON.stringify(det2.body));
+  assert(det2.body.details_complete && det2.body.roles.length === 2 && det2.body.phone === "+60123456789");
+  assertEquals([det2.body.org?.name, det2.body.org?.phone, det2.body.org?.email], ["Klinik Pergigian Aisyah", "+60333334444", "hello@aisyah.my"]);
   const patchPhone = await call("PATCH", "/me", { phone: "x" }, drAuth);
   assertEquals((await call("GET", "/me", undefined, drAuth)).body.phone, "+60123456789", "phone only via /me/details");
   assertEquals(patchPhone.status, 200);
@@ -420,6 +426,19 @@ Contact Dr Tan`;
   assert(btns(lastTo(calls, kl.id)).some((b) => b.callback_data === "pr:clinic"), "role buttons after /start pr");
   calls.length = 0;
   await handleUpdate(ctx, cb(kl, "pr:clinic"));
+  // D-46: clinic details first (name → phone → email), placeholder "Klinik Pergigian XXX"
+  const askName = lastTo(calls, kl.id)!;
+  assert(askName.body.text.includes("clinic name") && askName.body.reply_markup?.input_field_placeholder === "Klinik Pergigian XXX", "clinic name asked with placeholder");
+  assert(!calls.some((c) => c.body.message_thread_id === 11), "not posted before clinic details");
+  await handleUpdate(ctx, dm(kl, "Klinik Pergigian Ceria"));
+  await handleUpdate(ctx, dm(kl, "12"));
+  assert(lastTo(calls, kl.id)!.body.text.includes("Malaysian number"), "bad clinic phone rejected");
+  await handleUpdate(ctx, dm(kl, "03-7777 1234"));
+  await handleUpdate(ctx, dm(kl, "not-an-email"));
+  assert(lastTo(calls, kl.id)!.body.text.includes("valid email"), "bad clinic email rejected");
+  await handleUpdate(ctx, dm(kl, "Admin@Ceria.my"));
+  const [org] = await sql`select o.name, o.phone, o.email from orgs o join org_members m on m.org_id = o.id join profiles p on p.id = m.profile_id where p.tg_user_id = ${kl.id}`;
+  assertEquals([org.name, org.phone, org.email], ["Klinik Pergigian Ceria", "+60377771234", "admin@ceria.my"]);
   const card = calls.find((c) => c.method === "sendMessage" && c.body.message_thread_id === 11);
   assert(card && card.body.text.includes("Klinik Pergigian Ceria"), "held post published as a card");
   const [klp] = await sql`select role, fn_has_role(id, 'clinic') c from profiles where tg_user_id = ${kl.id}`;

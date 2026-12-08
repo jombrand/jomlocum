@@ -324,8 +324,12 @@ export function listingLine(l: CardListing & { tg_message_id?: string | null }, 
 
 /** D-45: only clinics, suppliers and event organisers post jobs (availability posts excluded). */
 export async function canPostJobs(ctx: Ctx, profileId: string): Promise<boolean> {
-  const [r] = await ctx.sql`select fn_has_role(${profileId}, 'clinic') or fn_has_role(${profileId}, 'supplier') ok`;
-  return !!r?.ok;
+  return (await postBlock(ctx, profileId)) === null;
+}
+/** Why a member can't post a job yet: 'role' (not clinic/supplier) · 'clinic' (clinic details missing, D-46) · null = can post. */
+export async function postBlock(ctx: Ctx, profileId: string): Promise<"role" | "clinic" | null> {
+  const [r] = await ctx.sql`select fn_has_role(${profileId}, 'supplier') s, fn_has_role(${profileId}, 'clinic') c, fn_clinic_ready(${profileId}) ready`;
+  return r?.s || (r?.c && r?.ready) ? null : r?.c ? "clinic" : "role";
 }
 
 /** Member declares they post for a clinic / as supplier or event organiser. Keeps a dentist/DSA primary role (multi-role, D-28). */

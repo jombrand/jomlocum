@@ -131,7 +131,7 @@ async function route(ctx: Ctx, req: Request, m: string, path: string, q: URLSear
     if (!(await hasConsent(ctx, p.id))) throw new HttpError(400, "Please accept the privacy notice.");
     const roles = Array.isArray(b.roles) ? b.roles.map((r: Any) => ({ role: String(r?.role ?? ""), years: String(r?.years ?? "") })) : [];
     const d = { full_name: str(b.full_name), workplace: str(b.workplace), phone: str(b.phone), email: str(b.email), mdc_no: str(b.mdc_no),
-      dentist_segment: str(b.dentist_segment), roles };
+      dentist_segment: str(b.dentist_segment), roles, clinic_name: str(b.clinic_name), clinic_phone: str(b.clinic_phone), clinic_email: str(b.clinic_email) };
     await sql`select fn_submit_details(${p.id}, ${sql.json(d)})`;
     if (b.home_region_id) await sql`update profiles set home_region_id = ${Number(b.home_region_id)} where id = ${p.id}`;
     await sql`update profiles set onboarded_at = coalesce(onboarded_at, now()) where id = ${p.id}`;
@@ -322,6 +322,12 @@ async function upsertOrg(ctx: Ctx, p: Profile, o: Any) {
     supplier_category: o.supplier_category || null, region_id: o.region_id || null, address: o.address || null,
     phone: o.phone || null, email: o.email || null, website: o.website || null };
   if (!vals.name) throw new HttpError(400, "Please enter the name.");
+  if (r.k === "clinic") {   // D-46: clinic name, phone, email are required + validated in SQL
+    await ctx.sql`select fn_save_clinic(${p.id}, ${vals.name}, ${vals.phone}, ${vals.email})`;
+    const { name: _n, phone: _p, email: _e, ...rest } = vals;
+    await ctx.sql`update orgs set ${ctx.sql(rest)} where id = (select o.id from orgs o join org_members m on m.org_id = o.id where m.profile_id = ${p.id} and o.kind = 'clinic' limit 1)`;
+    return;
+  }
   if (ex) await ctx.sql`update orgs set ${ctx.sql(vals)} where id = ${ex.id}`;
   else {
     const [n] = await ctx.sql`insert into orgs ${ctx.sql({ ...vals, kind: r.k, created_by: p.id })} returning id`;

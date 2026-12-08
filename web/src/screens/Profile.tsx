@@ -17,7 +17,7 @@ export default function Profile({ s }: { s: Session }) {
   const has = (r: Role) => roles.includes(r) || me.role === r;
   const orgRole: Role | null = has("clinic") ? "clinic" : has("supplier") ? "supplier" : null;
   const [f, setF] = useState({ display_name: me.display_name ?? "", specialty: me.specialty ?? "", apc_expiry: me.apc_expiry?.slice(0, 10) ?? "", bio: me.bio ?? "" });
-  const [org, setOrg] = useState({ name: me.org?.name ?? "", ssm_no: me.org?.ssm_no ?? "", kkm_reg_no: me.org?.kkm_reg_no ?? "", supplier_category: me.org?.supplier_category ?? "",
+  const [org, setOrg] = useState({ name: me.org?.name ?? "", phone: me.org?.phone ?? "", email: me.org?.email ?? "", ssm_no: me.org?.ssm_no ?? "", kkm_reg_no: me.org?.kkm_reg_no ?? "", supplier_category: me.org?.supplier_category ?? "",
     address: me.org?.address ?? "", website: me.org?.website ?? "" });
   const [consent, setConsent] = useState({ marketing: !!me.consent.marketing, third_party_sharing: !!me.consent.third_party_sharing });
   const [v, setV] = useState({ kind: "", number: "", expiry: "" });
@@ -64,7 +64,11 @@ export default function Profile({ s }: { s: Session }) {
       </div>
       {has("dentist") && <Field label="Specialty (optional)"><input value={f.specialty} onChange={(e) => set({ specialty: e.target.value })} /></Field>}
       {orgRole && <fieldset><legend>{orgRole === "clinic" ? "Clinic" : "Company"}</legend>
-        <Field label="Name"><input value={org.name} onChange={(e) => setOrg({ ...org, name: e.target.value })} /></Field>
+        <Field label="Name"><input required={orgRole === "clinic"} placeholder={orgRole === "clinic" ? "Klinik Pergigian XXX" : undefined} value={org.name} onChange={(e) => setOrg({ ...org, name: e.target.value })} /></Field>
+        <div className="grid2">
+          <Field label={orgRole === "clinic" ? "Clinic phone number" : "Phone"}><input required={orgRole === "clinic"} type="tel" inputMode="tel" placeholder="03-1234 5678" value={org.phone} onChange={(e) => setOrg({ ...org, phone: e.target.value })} /></Field>
+          <Field label={orgRole === "clinic" ? "Clinic email" : "Email"}><input required={orgRole === "clinic"} type="email" value={org.email} onChange={(e) => setOrg({ ...org, email: e.target.value })} /></Field>
+        </div>
         <div className="grid2">
           {orgRole === "clinic" && <Field label="KKM registration no. (Act 586)"><input value={org.kkm_reg_no} onChange={(e) => setOrg({ ...org, kkm_reg_no: e.target.value })} /></Field>}
           <Field label="SSM no."><input value={org.ssm_no} onChange={(e) => setOrg({ ...org, ssm_no: e.target.value })} /></Field>

@@ -24,6 +24,8 @@ export default function Post({ s }: { s: Session }) {
   const [busy, setBusy] = useState(false);
   const set = (p: Partial<typeof f>) => setF((x) => ({ ...x, ...p }));
 
+  const clinicReady = has("supplier") || (me.org?.kind === "clinic" && !!me.org.name && !!me.org.phone && !!me.org.email);
+  if (canJobs && !clinicReady && !canAvail) return <Notice>Add your clinic details (name, phone, email) in <a href="#/details">My details</a> to post jobs.</Notice>;
   if (!canJobs && !canAvail) return <Notice>Only clinics, suppliers and event organisers can post jobs. Add <b>Clinic</b> or <b>Supplier</b> as a role in <a href="#/details">My details</a>.</Notice>;
   const sen = f.rate_rm ? toSen(f.rate_rm) : null;
 
@@ -54,11 +56,12 @@ export default function Post({ s }: { s: Session }) {
     <form className="card form" onSubmit={submit}>
       <h2>Post a listing</h2>
       <p className="muted small">Tip: you can also just send your job text to the bot in Telegram, in any format.</p>
+      {canJobs && !clinicReady && <p className="muted small">Add your clinic details (name, phone, email) in <a href="#/details">My details</a> to post jobs.</p>}
       {!canJobs && <p className="muted small">Posting a job for a clinic? Add <b>Clinic</b> as a role in <a href="#/details">My details</a> first.</p>}
       <Field label="Type">
         <div className="row chips">
           {canAvail && <Chip on={kind === "available"} onClick={() => setKind("available")}>🙋 I am available</Chip>}
-          {canJobs && <><Chip on={kind === "locum_vacancy"} onClick={() => setKind("locum_vacancy")}>Locum needed</Chip>
+          {canJobs && clinicReady && <><Chip on={kind === "locum_vacancy"} onClick={() => setKind("locum_vacancy")}>Locum needed</Chip>
           <Chip on={kind === "permanent"} onClick={() => setKind("permanent")}>Hiring (permanent / part-time)</Chip></>}
         </div>
       </Field>

@@ -7,11 +7,12 @@ import { friendly } from "../_shared/db.ts";
 import {
   type Ctx, type Profile, upsertTgProfile, profileByTg, recordConsent, hasConsent, applyToListing, decideApplication,
   setListingStatus, cardRow, listingLine, publishListing, syncCard, syncEvent, refreshCalendar, audit, applicantSummary,
-  sendCv, CV_MIME, CV_MAX_BYTES, canPostJobs, addPostRole, normPhone,
+  sendCv, CV_MIME, CV_MAX_BYTES, postBlock, addPostRole, normPhone,
 } from "../_shared/service.ts";
 import { handleIntake, askNextField, applyFix, guardGroupMessage, POST_ROLE_Q, POST_ROLE_KB } from "./intake.ts";
 import { onJoinRequest, onJoinCallback } from "./join.ts";
 import { onPromoMessage, decidePromo } from "./promo.ts";
+import { startClinic, onClinicText, type ClinicStep } from "./clinic.ts";
 import { startFeedback, onFeedbackMessage, onFeedbackAdmin, onAdminReply } from "./feedback.ts";
 
 // deno-lint-ignore no-explicit-any
@@ -151,6 +152,13 @@ async function onPrivate(ctx: Ctx, msg: Any) {
     await clearStep(ctx, tgId);
     return await askNextField(ctx, p, st.data.ref);
   }
+  if (st?.step === "clinic" && text && !text.startsWith("/")) {   // D-46 clinic details
+    const done = await onClinicText(ctx, p, st.data as ClinicStep, text);
+    if (!done) return;
+    if (done.then === "state") return await statePicker(ctx, tgId, "Which state is the clinic in?", (id) => `hs:${id}`);
+    if ((done.held as Any)?.text) return await postHeld(ctx, p, done.held as Any);
+    return await postStart(ctx, p);
+  }
   if (st?.step === "need_phone" && text && !text.startsWith("/")) {
     const ph = normPhone(text);
     if (!ph) return void await ctx.tg.send(tgId, "Please tap 📞 Share my number, or type a Malaysian number like 012-345 6789.");
@@ -234,7 +242,14 @@ async function requireOnboarded(ctx: Ctx, p: Profile): Promise<boolean> {
 async function onStart(ctx: Ctx, p: Profile, payload: string) {
   const tgId = Number(p.tg_user_id);
   if (payload === "fb") return await startFeedback(ctx, p);   // feedback never waits for sign-up (stuck people must be able to report it)
-  if (payload === "pr") return void await ctx.tg.send(tgId, POST_ROLE_Q, { reply_markup: POST_ROLE_KB });   // D-45: job post held in the group, 1 tap to confirm role
+  if (payload === "pr") {   // D-45/46: job post held in the group → confirm role / add clinic details, then it goes live
+    const st = await getStep(ctx, tgId);
+    const held = st?.step === "post_role" ? st.data : undefined;
+    const block = await postBlock(ctx, p.id);
+    if (block === "clinic") return await startClinic(ctx, p, "post", held);
+    if (!block && held?.text) { await clearStep(ctx, tgId); return await postHeld(ctx, p, held); }
+    return void await ctx.tg.send(tgId, POST_ROLE_Q, { reply_markup: POST_ROLE_KB });
+  }
   if (payload) await setStep(ctx, tgId, "pending", { payload });
   if (payload.startsWith("ob_")) await audit(ctx, String(tgId), "onboard_link", "profile", p.id, { src: payload.slice(3, 30), returning: !!p.onboarded_at });
   // posters finishing / managing their own post only need consent (given by posting), not the full member setup
@@ -289,6 +304,10 @@ async function onSegment(ctx: Ctx, p: Profile, cq: Any, seg: string) {
   if (!s) return;
   await ctx.sql`update profiles set role = ${s.role}::user_role, segment = ${s.key}::segment where id = ${p.id}`;
   await ctx.tg.edit(Number(p.tg_user_id), cq.message.message_id, `Who are you?\n→ ${s.label}`);
+  if (s.role === "clinic") {   // D-46: clinic name, phone, email before anything else
+    const [r] = await ctx.sql`select fn_clinic_ready(${p.id}) ok`;
+    if (!r.ok) return await startClinic(ctx, p, "state");
+  }
   await statePicker(ctx, Number(p.tg_user_id), "Which state are you based in?", (id) => `hs:${id}`);
 }
 
@@ -401,7 +420,9 @@ async function startApply(ctx: Ctx, p: Profile, ref: string) {
 // ───────── post ─────────
 async function postStart(ctx: Ctx, p: Profile) {
   if (!(await requireOnboarded(ctx, p))) return;
-  if (!(await canPostJobs(ctx, p.id))) return void await ctx.tg.send(Number(p.tg_user_id), POST_ROLE_Q, { reply_markup: POST_ROLE_KB });
+  const block = await postBlock(ctx, p.id);
+  if (block === "role") return void await ctx.tg.send(Number(p.tg_user_id), POST_ROLE_Q, { reply_markup: POST_ROLE_KB });
+  if (block === "clinic") return await startClinic(ctx, p, "post");
   await setStep(ctx, Number(p.tg_user_id), "post");
   await ctx.tg.send(Number(p.tg_user_id), "Send your job in one message, any format. Include:\n• role (dentist / DSA)\n• date and time\n• area\n• rate (a number)\n• clinic name and contact name\n\nExample:\n<i>Locum dentist needed 12 Dec 9am-6pm at Klinik Pergigian Senyum, Puchong. RM40/hr or 40%. Contact Dr Lim.</i>",
     { reply_markup: kb([[{ text: "📝 Use the form instead", web_app: `${ctx.env.WEB_URL}/#/post` }]]) });
@@ -419,11 +440,15 @@ async function onPostRole(ctx: Ctx, p: Profile, cq: Any, pick: string) {
   }
   await addPostRole(ctx, p, pick);
   await ctx.tg.edit(tgId, cq.message.message_id, pick === "clinic" ? "🏥 Posting for a clinic ✓" : "🛍 Supplier / event organiser ✓");
-  if (held?.text) {
-    await clearStep(ctx, tgId);
-    return await handleIntake(ctx, { text: held.text, from: cq.from, message_id: 0 }, { viaDm: true, kindHint: held.kindHint ?? undefined, roleHint: held.roleHint ?? undefined });
-  }
+  if ((await postBlock(ctx, p.id)) === "clinic") return await startClinic(ctx, p, "post", held ?? undefined);   // D-46
+  if (held?.text) { await clearStep(ctx, tgId); return await postHeld(ctx, p, held); }
   return await postStart(ctx, { ...p, role: p.role ?? pick });
+}
+
+/** Publish a job post that was held until the poster's role / clinic details were in place. */
+async function postHeld(ctx: Ctx, p: Profile, held: Any) {
+  const from = { id: Number(p.tg_user_id), first_name: p.display_name ?? "member", username: p.tg_username ?? undefined };
+  return await handleIntake(ctx, { text: held.text, from, message_id: 0 }, { viaDm: true, kindHint: held.kindHint ?? undefined, roleHint: held.roleHint ?? undefined });
 }
 
 // ───────── my listings ─────────
