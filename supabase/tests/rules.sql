@@ -36,6 +36,7 @@ begin
     values (6,'dentist','gdp','Dr Seek',now(), current_date + 30, true) returning id into seeker;
   insert into consent_log(profile_id,purpose,granted,notice_version,channel)
     select id,'platform_use',true,'v1','telegram' from profiles;
+  update profiles set phone = '+601200000' || tg_user_id;   -- D-45: phone required to apply
 
   -- T1 segment/role coherence
   perform pg_temp.expect_error($q$insert into profiles(role,segment) values ('dsa','gdp')$q$, 'violates check');
@@ -48,9 +49,12 @@ begin
   assert v.ref ~ '^V[0-9]{4}$', 'ref format got ' || v.ref;
   insert into listing_slots(listing_id,slot_date,part) values (v.id, current_date + 3, 'full_day');
 
-  -- T3 supplier cannot post
+  -- T3 D-45: jobs = clinic / supplier / event organiser only; dentist & DSA cannot post jobs (availability only)
   perform pg_temp.expect_error(format($q$insert into listings(kind,role_needed,poster_id,clinic_name,source)
-     values ('locum_vacancy','dsa',%L,'X','web')$q$, sup), 'Supplier accounts cannot post');
+     values ('locum_vacancy','dsa',%L,'X','web')$q$, gdp), 'Only clinics, suppliers');
+  perform pg_temp.expect_error(format($q$insert into listings(kind,role_needed,poster_id,clinic_name,source)
+     values ('permanent','dsa',%L,'X','web')$q$, dsa), 'Only clinics, suppliers');
+  insert into listings(kind,role_needed,poster_id,clinic_name,source) values ('permanent','dsa',sup,'DentSupply HQ','web');
 
   -- T4 student cannot post availability as dentist; dentist availability needs APC covering date
   perform pg_temp.expect_error(format($q$insert into listings(kind,role_needed,poster_id,source) values ('available','dentist',%L,'web')$q$, student),
@@ -73,6 +77,9 @@ begin
   perform pg_temp.expect_error(format($q$insert into applications(listing_id,applicant_id) values (%L,%L)$q$, v.id, dsa), 'registered dentists only');
   perform pg_temp.expect_error(format($q$insert into applications(listing_id,applicant_id) values (%L,%L)$q$, v.id, student), 'registered dentists only');
   perform pg_temp.expect_error(format($q$insert into applications(listing_id,applicant_id) values (%L,%L)$q$, v.id, clinic), 'own listing');
+  update profiles set phone = null where id = gdp;
+  perform pg_temp.expect_error(format($q$insert into applications(listing_id,applicant_id) values (%L,%L)$q$, v.id, gdp), 'phone number');
+  update profiles set phone = '+60120000002' where id = gdp;
   insert into applications(listing_id,applicant_id) values (v.id, gdp) returning id into app;
 
   -- T7 review only after accepted; aggregates update

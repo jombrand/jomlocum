@@ -72,6 +72,8 @@ Deno.test({ name: "e2e: onboarding → intake → card → alert → apply → a
 
   // 2. Clinic member (never started bot) posts in ✍️ intake topic → raw deleted → card in 🦷 topic → poster pinged with deep link
   const clinic = user(3001, "Klinik Senyum");
+  // D-45: only clinics post jobs → this member registered as a clinic (e.g. on the web) but never started the bot
+  await sql`insert into profiles (tg_user_id, role, segment, display_name) values (${clinic.id}, 'clinic', 'clinic_provider', 'Klinik Senyum')`;
   calls.length = 0;
   await handleUpdate(ctx, groupMsg(clinic, 10, `URGENT LOCUM DENTIST NEEDED
 📍 Klinik Pergigian Senyum, Puchong
@@ -381,5 +383,70 @@ APC valid until: 31/12/2027`));
   const [src] = await sql`select data from audit_log where action = 'onboard_link' order by id desc limit 1`;
   assertEquals(src.data.src, "announce");
 
+  await sql.end();
+});
+
+Deno.test({ name: "D-45: jobs posted only by clinic/supplier (1-tap role, held post published); phone required to apply", ignore: !DB, sanitizeResources: false, sanitizeOps: false }, async () => {
+  const sql = postgres(DB!, { prepare: false, max: 2, types: { bigint: postgres.BigInt }, transform: { undefined: null }, onnotice: () => {} });
+  const { tg, calls } = fakeTg();
+  const ctx: Ctx = { sql: sql as any, tg, env, now: () => new Date("2026-12-06T04:00:00Z") };
+  const job = (clinic: string) => `Locum dentist needed
+📍 ${clinic}, Puchong, Selangor
+📅 20/12/2026 9am-6pm
+💰 RM45/hr
+Contact Dr Tan`;
+
+  // a) dentist (started bot) posts a job in the intake topic → held, DM asks who it's for → "dentist" → nothing posted
+  const doc = user(4501, "Dr Nur");
+  await sql`insert into profiles (tg_user_id, role, segment, display_name, tg_started_bot, onboarded_at) values (${doc.id}, 'dentist', 'gdp', 'Dr Nur', true, now())`;
+  calls.length = 0;
+  await handleUpdate(ctx, groupMsg(doc, 10, job("Klinik Gigi Nur")));
+  assert(calls.some((c) => c.method === "deleteMessage"), "raw post removed");
+  assert(!calls.some((c) => c.body.message_thread_id === 11), "no card for a dentist poster");
+  const q = lastTo(calls, doc.id)!;
+  assert(q.body.text.includes("Only clinics, suppliers and event organisers") && btns(q).some((b) => b.callback_data === "pr:clinic"), "role question by DM");
+  await handleUpdate(ctx, cb(doc, "pr:no"));
+  const [{ n: none }] = await sql`select count(*)::int n from listings l join profiles p on p.id = l.poster_id where p.tg_user_id = ${doc.id}`;
+  assertEquals(none, 0, "dentist did not post");
+  assert(calls.some((c) => c.method === "editMessageText" && String(c.body.text).includes("can't post jobs")), "told what they can do");
+
+  // b) unknown member (never started bot) posts → group button start=pr → /start pr → "clinic" → held post goes live
+  const kl = user(4502, "Klinik Ceria");
+  calls.length = 0;
+  await handleUpdate(ctx, groupMsg(kl, 10, job("Klinik Pergigian Ceria")));
+  const note = calls.find((c) => c.method === "sendMessage" && c.body.message_thread_id === 10);
+  assert(btns(note).some((b) => b.url?.endsWith("start=pr")), "group button to confirm role");
+  await handleUpdate(ctx, dm(kl, "/start pr"));
+  assert(btns(lastTo(calls, kl.id)).some((b) => b.callback_data === "pr:clinic"), "role buttons after /start pr");
+  calls.length = 0;
+  await handleUpdate(ctx, cb(kl, "pr:clinic"));
+  const card = calls.find((c) => c.method === "sendMessage" && c.body.message_thread_id === 11);
+  assert(card && card.body.text.includes("Klinik Pergigian Ceria"), "held post published as a card");
+  const [klp] = await sql`select role, fn_has_role(id, 'clinic') c from profiles where tg_user_id = ${kl.id}`;
+  assert(klp.role === "clinic" && klp.c, "clinic role recorded");
+  const ref = /V\d{4}/.exec(card!.body.text)![0];
+
+  // c) ✍️ Post a Job menu: dentist gets the role question; supplier can post
+  calls.length = 0;
+  await handleUpdate(ctx, dm(doc, "✍️ Post a Job"));
+  assert(lastTo(calls, doc.id)!.body.text.includes("Only clinics"), "dentist gated in DM");
+  const sup = user(4503, "DentSupply");
+  await sql`insert into profiles (tg_user_id, role, segment, display_name, tg_started_bot, onboarded_at) values (${sup.id}, 'supplier', 'supplier', 'DentSupply', true, now())`;
+  await sql`insert into consent_log (profile_id, purpose, granted, notice_version, channel) select id, 'platform_use', true, 'v1', 'telegram' from profiles where tg_user_id in (${doc.id}, ${sup.id})`;
+  await handleUpdate(ctx, dm(sup, "✍️ Post a Job"));
+  assert(lastTo(calls, sup.id)!.body.text.includes("Send your job in one message"), "supplier can post jobs");
+
+  // d) dentist without phone applies → asked for phone (required) → types it → application sent
+  await sql`update profiles set apc_expiry = '2027-12-31' where tg_user_id = ${doc.id}`;
+  calls.length = 0;
+  await handleUpdate(ctx, cb(doc, `ap:${ref}`));
+  assert(lastTo(calls, doc.id)!.body.text.includes("To apply, share your phone number"), "phone asked before applying");
+  const [{ n: before }] = await sql`select count(*)::int n from applications a join profiles p on p.id = a.applicant_id where p.tg_user_id = ${doc.id}`;
+  assertEquals(before, 0, "no application without phone");
+  await handleUpdate(ctx, dm(doc, "12345"));
+  assert(lastTo(calls, doc.id)!.body.text.includes("Malaysian number"), "bad number rejected");
+  await handleUpdate(ctx, dm(doc, "012-777 8899"));
+  const [ap] = await sql`select p.phone, (select count(*)::int from applications a where a.applicant_id = p.id) n from profiles p where tg_user_id = ${doc.id}`;
+  assertEquals([ap.phone, ap.n], ["+60127778899", 1], "phone saved + applied");
   await sql.end();
 });

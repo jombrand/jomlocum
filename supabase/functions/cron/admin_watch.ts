@@ -6,7 +6,7 @@ import { deliverFeedback } from "../bot/feedback.ts";
 
 const esc = (s: unknown) => String(s ?? "").replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]!));
 const ago = (t: string | Date) => { const m = Math.round((Date.now() - new Date(t).getTime()) / 60000); return m < 120 ? `${m} min` : `${Math.round(m / 60)} h`; };
-const STEP: Record<string, string> = { pending: "opened the bot but didn't finish setup", need_phone: "applying, stopped at phone", apc: "applying, stopped at APC date",
+const STEP: Record<string, string> = { pending: "opened the bot but didn't finish setup", post_role: "posted a job, hasn't confirmed clinic/supplier", need_phone: "applying, stopped at phone", apc: "applying, stopped at APC date",
   post: "writing a post in the bot", cv: "optional CV upload after applying", details: "filling in profile details" };
 
 type Item = { kind: string; item: string; text: string; buttons?: { text: string; data?: string; url?: string }[] };

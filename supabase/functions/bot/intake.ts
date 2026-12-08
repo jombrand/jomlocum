@@ -6,13 +6,17 @@ import { esc, renderCard } from "../_shared/card.ts";
 import { kb } from "../_shared/tg.ts";
 import {
   type Ctx, type Profile, upsertTgProfile, logModeration, createListing, findDuplicate, publishListing, hasConsent,
-  recordConsent, scheduleDelete, cardRow, audit,
+  recordConsent, scheduleDelete, cardRow, audit, canPostJobs,
 } from "../_shared/service.ts";
 import { extract, extractDates, extractRate, extractTime, missingFields } from "../_shared/extract.ts";
 import { STATE_NAMES } from "../_shared/geo.ts";
 
 // deno-lint-ignore no-explicit-any
 type Msg = any;
+
+export const POST_ROLE_Q = "Only clinics, suppliers and event organisers can post jobs. Who is this job post for?";
+export const POST_ROLE_KB = kb([[{ text: "🏥 I'm posting for a clinic", data: "pr:clinic" }], [{ text: "🛍 Supplier / event organiser", data: "pr:supplier" }],
+  [{ text: "🙋 I'm a dentist / DSA looking for work", data: "pr:no" }]]);
 
 const mention = (u: { id: number; first_name?: string }) => `<a href="tg://user?id=${u.id}">${esc(u.first_name ?? "member")}</a>`;
 
@@ -60,6 +64,20 @@ export async function handleIntake(ctx: Ctx, msg: Msg, opts: { viaDm?: boolean; 
   }
   // Poster consent: explicit if onboarded; otherwise by conduct (posted in the intake topic under the pinned notice)
   if (!(await hasConsent(ctx, p.id))) await recordConsent(ctx, p.id, "platform_use", true, "telegram", NOTICE_VERSION, "conduct");
+
+  // D-45: job posts need a clinic / supplier role. Keep the text and ask once (1 tap), then post it.
+  if (x.kind !== "available" && !(await canPostJobs(ctx, p.id))) {
+    await ctx.sql`insert into bot_state (tg_user_id, step, data) values (${p.tg_user_id}, 'post_role', ${ctx.sql.json({ text, kindHint: opts.kindHint ?? null, roleHint: opts.roleHint ?? null } as never)})
+                  on conflict (tg_user_id) do update set step = excluded.step, data = excluded.data, updated_at = now()`;
+    if (p.tg_started_bot && (await ctx.tg.send(Number(p.tg_user_id), POST_ROLE_Q, { reply_markup: POST_ROLE_KB })).ok) {
+      if (!opts.viaDm) await notifyPoster(ctx, { ...p, tg_started_bot: false }, thread, `${mention(from)}, I sent you a DM: one tap to post your job.`, undefined, 120);
+      return;
+    }
+    const r = await ctx.tg.send(ctx.env.TG_GROUP_ID, `${mention(from)}, only clinics, suppliers and event organisers can post jobs. Tap below to confirm and your post goes up.`,
+      { message_thread_id: thread, reply_markup: kb([[{ text: "🏥 Confirm & post", url: `https://t.me/${ctx.env.TG_BOT_USERNAME}?start=pr` }]]) });
+    if (r.ok && r.result) await scheduleDelete(ctx, ctx.env.TG_GROUP_ID, r.result.message_id, 7200);
+    return;
+  }
 
   const missing = m.missing;
   const status = m.decision === "review" && missing.length === 0 ? "pending_review" : "draft";

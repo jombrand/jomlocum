@@ -104,6 +104,8 @@ Deno.test({ name: "D-41 backfill_cards: complete posts → silent cards, no aler
 📅 01/12/2026, 28/12/2026 9am-6pm
 💰 RM45/hr
 Contact Dr Lim 012-345 6789`;
+  // D-45: job posters are clinics
+  await sql`insert into profiles (tg_user_id, role, segment, display_name) values (880001, 'clinic', 'clinic_provider', 'Dr Lim'), (880002, 'clinic', 'clinic_provider', 'Klinik X'), (880003, 'clinic', 'clinic_provider', 'Dr Old') on conflict (tg_user_id) do update set role = 'clinic', segment = 'clinic_provider'`;
   await sql`insert into backfill_cards (msg_id, topic, sender_tg, sender_name, body, posted_at) values
     (1, 'dentist', 880001, 'Dr Lim', ${post}, now() - interval '3 days'),
     (2, 'dentist', 880001, 'Dr Lim', ${post}, now() - interval '2 days'),
@@ -136,6 +138,7 @@ Deno.test({ name: "D-42 resume_stuck: one continue DM per stuck person; skips 'N
   const sql = postgres(DB!, { prepare: false, max: 2, onnotice: () => {} });
   await sql`delete from bot_state`;
   await sql`insert into profiles (tg_user_id, tg_started_bot, display_name) values (990001, true, 'A'), (990002, true, 'B'), (990003, true, 'C') on conflict do nothing`;
+  await sql`update profiles set role = 'clinic', segment = 'clinic_provider' where tg_user_id = 990001`;
   const [{ id: pid }] = await sql`select id from profiles where tg_user_id = 990001`;
   const [{ ref }] = await sql`insert into listings (kind, role_needed, poster_id, area, status, source) values ('locum_vacancy', 'dentist', ${pid}, 'Puchong', 'draft', 'telegram') returning ref`;
   await sql`update listings set status = 'open', rate_amount_sen = 4000, rate_unit = 'hour', state_id = (select id from regions where level = 1 limit 1) where ref = ${ref}`;
@@ -160,6 +163,8 @@ Deno.test({ name: "sweep: job filled → pending applications closed + applicant
   const { screenJoin } = await import("../_shared/screen.ts");
   const sql = postgres(DB!, { prepare: false, max: 2, onnotice: () => {} });
   await sql`insert into profiles (tg_user_id, tg_started_bot, display_name) values (991001, true, 'Poster'), (991002, true, 'Applicant'), (991003, false, 'Quiet') on conflict do nothing`;
+  await sql`update profiles set role = 'clinic', segment = 'clinic_provider' where tg_user_id = 991001`;
+  await sql`update profiles set phone = '+60123000002' where tg_user_id in (991002, 991003)`;
   const [{ id: pid }] = await sql`select id from profiles where tg_user_id = 991001`;
   const [{ ref, id: lid }] = await sql`insert into listings (kind, role_needed, poster_id, area, status, source) values ('locum_vacancy', 'dsa', ${pid}, 'Puchong', 'draft', 'telegram') returning ref, id`;
   await sql`update listings set status = 'open', rate_amount_sen = 1500, rate_unit = 'hour', state_id = (select id from regions where level = 1 limit 1) where ref = ${ref}`;

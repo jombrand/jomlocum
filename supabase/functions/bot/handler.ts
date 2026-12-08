@@ -7,9 +7,9 @@ import { friendly } from "../_shared/db.ts";
 import {
   type Ctx, type Profile, upsertTgProfile, profileByTg, recordConsent, hasConsent, applyToListing, decideApplication,
   setListingStatus, cardRow, listingLine, publishListing, syncCard, syncEvent, refreshCalendar, audit, applicantSummary,
-  sendCv, CV_MIME, CV_MAX_BYTES,
+  sendCv, CV_MIME, CV_MAX_BYTES, canPostJobs, addPostRole, normPhone,
 } from "../_shared/service.ts";
-import { handleIntake, askNextField, applyFix, guardGroupMessage } from "./intake.ts";
+import { handleIntake, askNextField, applyFix, guardGroupMessage, POST_ROLE_Q, POST_ROLE_KB } from "./intake.ts";
 import { onJoinRequest, onJoinCallback } from "./join.ts";
 import { onPromoMessage, decidePromo } from "./promo.ts";
 import { startFeedback, onFeedbackMessage, onFeedbackAdmin, onAdminReply } from "./feedback.ts";
@@ -137,6 +137,7 @@ async function onPrivate(ctx: Ctx, msg: Any) {
 
   switch (text) {
     case "🔎 Find Jobs": return await findJobsStart(ctx, p);
+    case "⏭ Later": return void await ctx.tg.send(tgId, "OK. You can share it any time; it is needed when you apply.", { reply_markup: MENU(ctx.env) });
     case "🔔 Job Alerts": return await alertsList(ctx, p);
     case "✍️ Post a Job": return await postStart(ctx, p);
     case "📋 My Listings": return await myListings(ctx, p);
@@ -149,6 +150,15 @@ async function onPrivate(ctx: Ctx, msg: Any) {
     if (err) return void await ctx.tg.send(tgId, esc(err));
     await clearStep(ctx, tgId);
     return await askNextField(ctx, p, st.data.ref);
+  }
+  if (st?.step === "need_phone" && text && !text.startsWith("/")) {
+    const ph = normPhone(text);
+    if (!ph) return void await ctx.tg.send(tgId, "Please tap 📞 Share my number, or type a Malaysian number like 012-345 6789.");
+    await ctx.sql`update profiles set phone = ${ph} where id = ${p.id}`;
+    await clearStep(ctx, tgId);
+    await ctx.tg.send(tgId, "📞 Saved. Your number is only shared when you accept or are accepted.", { reply_markup: MENU(ctx.env) });
+    if (st.data.ref) return await startApply(ctx, { ...p, phone: ph }, st.data.ref);
+    return;
   }
   if (st?.step === "apc") {
     const iso = parseApc(text);
@@ -224,6 +234,7 @@ async function requireOnboarded(ctx: Ctx, p: Profile): Promise<boolean> {
 async function onStart(ctx: Ctx, p: Profile, payload: string) {
   const tgId = Number(p.tg_user_id);
   if (payload === "fb") return await startFeedback(ctx, p);   // feedback never waits for sign-up (stuck people must be able to report it)
+  if (payload === "pr") return void await ctx.tg.send(tgId, POST_ROLE_Q, { reply_markup: POST_ROLE_KB });   // D-45: job post held in the group, 1 tap to confirm role
   if (payload) await setStep(ctx, tgId, "pending", { payload });
   if (payload.startsWith("ob_")) await audit(ctx, String(tgId), "onboard_link", "profile", p.id, { src: payload.slice(3, 30), returning: !!p.onboarded_at });
   // posters finishing / managing their own post only need consent (given by posting), not the full member setup
@@ -316,11 +327,11 @@ async function onHomeState(ctx: Ctx, p: Profile, cq: Any, stateId: number) {
   if (["dentist", "dsa"].includes(p2.role ?? "")) {
     const role = p2.role === "dentist" ? "dentist" : "dsa";
     await ctx.tg.send(tgId, `✅ You're set up.\n🔔 Job alerts are ON for ${role === "dentist" ? "dentist" : "DSA"} jobs in ${r.name}. Change them in 🔔 Job Alerts.`, { reply_markup: MENU(ctx.env) });
-    if (!busy) await ctx.tg.send(tgId, "Share your phone number so clinics can reach you after you are accepted (never shown publicly).",
-      { reply_markup: { keyboard: [[{ text: "📞 Share my number", request_contact: true }], [{ text: "🔎 Find Jobs" }]], resize_keyboard: true, one_time_keyboard: true } });
   } else {
     await ctx.tg.send(tgId, "✅ You're set up. Post a job any time by sending it to me, or in ✍️ Post Locum Job Listings in the group.", { reply_markup: MENU(ctx.env) });
   }
+  if (!busy && !p2.phone) await ctx.tg.send(tgId, "📞 Recommended: share your phone number now. It's needed to apply for jobs, and is shared only after an application is accepted (never public).",
+    { reply_markup: { keyboard: [[{ text: "📞 Share my number", request_contact: true }], [{ text: "⏭ Later" }]], resize_keyboard: true, one_time_keyboard: true } });
   if (busy) return void await runPayload(ctx, p2, st.data.payload);
   await askOptIns(ctx, p2);
 }
@@ -366,15 +377,17 @@ async function startApply(ctx: Ctx, p: Profile, ref: string) {
     return void await ctx.tg.send(tgId, "Before applying: until when is your APC valid? Tap one, or type the date (e.g. 31/12/2026).",
       { reply_markup: kb([[{ text: `📅 31 Dec ${y}`, data: `apc:${y}-12-31:${ref}` }, { text: `📅 31 Dec ${y + 1}`, data: `apc:${y + 1}-12-31:${ref}` }]]) });
   }
+  if (!p.phone) {   // D-45: phone is required to apply
+    await setStep(ctx, tgId, "need_phone", { ref });
+    return void await ctx.tg.send(tgId, "📞 To apply, share your phone number. The clinic sees it only after accepting you. Tap the button, or type it (e.g. 012-345 6789).",
+      { reply_markup: { keyboard: [[{ text: "📞 Share my number", request_contact: true }]], resize_keyboard: true, one_time_keyboard: true } });
+  }
   try {
     const { id: appId, delivered } = await applyToListing(ctx, ref, p);
     await ctx.tg.send(tgId, delivered
       ? `✅ Sent to the poster of <b>${ref}</b>.\nIf they accept, you'll get their contact here.`
       : `✅ Applied to <b>${ref}</b>.\nThe poster hasn't connected to this bot yet, so we've notified them in the group. If they accept, you'll get their contact here.`,
       { reply_markup: MENU(ctx.env) });
-    // phone is optional: without it the poster contacts you on Telegram after accepting
-    if (!p.phone) await ctx.tg.send(tgId, "📞 Optional: share your number so the clinic can call you after accepting. Without it they message you on Telegram.",
-      { reply_markup: { keyboard: [[{ text: "📞 Share my number", request_contact: true }], [{ text: "🔎 Find Jobs" }]], resize_keyboard: true, one_time_keyboard: true } });
     if (p.cv_file_id) await ctx.tg.send(tgId, `📄 Your saved CV (${esc(p.cv_file_name ?? "file")}) is attached to this application.`);
     else {
       await setStep(ctx, tgId, "cv", { ref, app_id: appId });
@@ -388,10 +401,29 @@ async function startApply(ctx: Ctx, p: Profile, ref: string) {
 // ───────── post ─────────
 async function postStart(ctx: Ctx, p: Profile) {
   if (!(await requireOnboarded(ctx, p))) return;
-  if (p.role === "supplier") return void await ctx.tg.send(Number(p.tg_user_id), "Supplier accounts cannot post jobs. Use /event to submit an event, or use /feedback to ask about promotion.");
+  if (!(await canPostJobs(ctx, p.id))) return void await ctx.tg.send(Number(p.tg_user_id), POST_ROLE_Q, { reply_markup: POST_ROLE_KB });
   await setStep(ctx, Number(p.tg_user_id), "post");
   await ctx.tg.send(Number(p.tg_user_id), "Send your job in one message, any format. Include:\n• role (dentist / DSA)\n• date and time\n• area\n• rate (a number)\n• clinic name and contact name\n\nExample:\n<i>Locum dentist needed 12 Dec 9am-6pm at Klinik Pergigian Senyum, Puchong. RM40/hr or 40%. Contact Dr Lim.</i>",
     { reply_markup: kb([[{ text: "📝 Use the form instead", web_app: `${ctx.env.WEB_URL}/#/post` }]]) });
+}
+
+/** D-45: 1-tap role for job posters, then post the held text (if any). */
+async function onPostRole(ctx: Ctx, p: Profile, cq: Any, pick: string) {
+  const tgId = Number(p.tg_user_id);
+  const st = await getStep(ctx, tgId);
+  const held = st?.step === "post_role" ? st.data : null;
+  if (pick !== "clinic" && pick !== "supplier") {
+    if (held) await clearStep(ctx, tgId);
+    await ctx.tg.edit(tgId, cq.message.message_id, "Dentists and DSA can't post jobs. You can:\n🔎 Find Jobs and apply in one tap\n🔔 Turn on Job Alerts\n🙋 Promote yourself in 🙋 Available to Work in the group");
+    return;
+  }
+  await addPostRole(ctx, p, pick);
+  await ctx.tg.edit(tgId, cq.message.message_id, pick === "clinic" ? "🏥 Posting for a clinic ✓" : "🛍 Supplier / event organiser ✓");
+  if (held?.text) {
+    await clearStep(ctx, tgId);
+    return await handleIntake(ctx, { text: held.text, from: cq.from, message_id: 0 }, { viaDm: true, kindHint: held.kindHint ?? undefined, roleHint: held.roleHint ?? undefined });
+  }
+  return await postStart(ctx, { ...p, role: p.role ?? pick });
 }
 
 // ───────── my listings ─────────
@@ -574,6 +606,7 @@ async function onCallback(ctx: Ctx, cq: Any) {
   if (p.banned_at) return;
   switch (parts[0]) {
     case "c": return await onConsent(ctx, p, cq, parts[1], parts[2] === "y");
+    case "pr": return await onPostRole(ctx, p, cq, parts[1]);
     case "fb":
       if (parts[1] === "new") return await startFeedback(ctx, p);
       await clearStep(ctx, Number(p.tg_user_id)); return void await ctx.tg.edit(Number(p.tg_user_id), cq.message.message_id, "Feedback cancelled.");

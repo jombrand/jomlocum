@@ -321,3 +321,23 @@ export function listingLine(l: CardListing & { tg_message_id?: string | null }, 
   const link = l.tg_message_id ? ` · <a href="${groupLink(env, l.tg_message_id)}">card</a>` : "";
   return `${head}\n${when}\n💰 ${esc(fmtRate(l))}${l.clinic_name ? ` · 🏥 ${esc(l.clinic_name)}` : ""}${link}`;
 }
+
+/** D-45: only clinics, suppliers and event organisers post jobs (availability posts excluded). */
+export async function canPostJobs(ctx: Ctx, profileId: string): Promise<boolean> {
+  const [r] = await ctx.sql`select fn_has_role(${profileId}, 'clinic') or fn_has_role(${profileId}, 'supplier') ok`;
+  return !!r?.ok;
+}
+
+/** Member declares they post for a clinic / as supplier or event organiser. Keeps a dentist/DSA primary role (multi-role, D-28). */
+export async function addPostRole(ctx: Ctx, p: Profile, role: "clinic" | "supplier") {
+  await ctx.sql`insert into profile_roles (profile_id, role, years_experience) values (${p.id}, ${role}::user_role, 0) on conflict do nothing`;
+  if (!p.role) await ctx.sql`update profiles set role = ${role}::user_role, segment = ${role === "clinic" ? "clinic_provider" : "supplier"}::segment where id = ${p.id}`;
+  await audit(ctx, String(p.tg_user_id), "post_role", "profile", p.id, { role });
+}
+
+/** MY mobile/landline typed as text → +60…, or null. Same rule as fn_submit_details. */
+export function normPhone(t: string): string | null {
+  let d = t.replace(/[\s().-]/g, "");
+  if (/^\+?60/.test(d)) d = "0" + d.replace(/^\+?60/, "");
+  return /^0[1-9][0-9]{7,9}$/.test(d) ? "+6" + d : null;
+}

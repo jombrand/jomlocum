@@ -10,7 +10,11 @@ const blank = (): SlotIn => ({ date: "", part: "custom", start: "09:00", end: "1
 export default function Post({ s }: { s: Session }) {
   const me = s.me!;
   const { states, districts } = useRegions();
-  const [kind, setKind] = useState(me.role === "dentist" || me.role === "dsa" ? "available" : "locum_vacancy");
+  // D-45: jobs = clinic / supplier / event organiser; dentists & DSA post only their own availability
+  const has = (r: string) => me.role === r || me.roles.some((x) => x.role === r);
+  const canJobs = has("clinic") || has("supplier");
+  const canAvail = has("dentist") || has("dsa");
+  const [kind, setKind] = useState(canJobs ? "locum_vacancy" : "available");
   const [role, setRole] = useState(me.role === "dsa" ? "dsa" : "dentist");
   const [f, setF] = useState({ clinic_name: me.org?.name ?? "", contact_name: me.display_name ?? "", state_id: me.home_region_id ? String(me.home_region_id) : "",
     district_id: "", area: "", rate_rm: "", rate_unit: "hour", rate_percent: "", rate_note: "", specialty: "", requirements: "", notes: "" });
@@ -20,7 +24,7 @@ export default function Post({ s }: { s: Session }) {
   const [busy, setBusy] = useState(false);
   const set = (p: Partial<typeof f>) => setF((x) => ({ ...x, ...p }));
 
-  if (me.role === "supplier") return <Notice>Supplier accounts cannot post jobs. Submit an event from <a href="#/events/new">Events</a>, or contact the admin about promotion.</Notice>;
+  if (!canJobs && !canAvail) return <Notice>Only clinics, suppliers and event organisers can post jobs. Add <b>Clinic</b> or <b>Supplier</b> as a role in <a href="#/details">My details</a>.</Notice>;
   const sen = f.rate_rm ? toSen(f.rate_rm) : null;
 
   const submit = async (e: React.FormEvent) => {
@@ -50,10 +54,11 @@ export default function Post({ s }: { s: Session }) {
     <form className="card form" onSubmit={submit}>
       <h2>Post a listing</h2>
       <p className="muted small">Tip: you can also just send your job text to the bot in Telegram, in any format.</p>
+      {!canJobs && <p className="muted small">Posting a job for a clinic? Add <b>Clinic</b> as a role in <a href="#/details">My details</a> first.</p>}
       <Field label="Type">
         <div className="row chips">
-          {me.role === "clinic" || !me.role ? null : <Chip on={kind === "available"} onClick={() => setKind("available")}>🙋 I am available</Chip>}
-          {me.role === "clinic" && <><Chip on={kind === "locum_vacancy"} onClick={() => setKind("locum_vacancy")}>Locum needed</Chip>
+          {canAvail && <Chip on={kind === "available"} onClick={() => setKind("available")}>🙋 I am available</Chip>}
+          {canJobs && <><Chip on={kind === "locum_vacancy"} onClick={() => setKind("locum_vacancy")}>Locum needed</Chip>
           <Chip on={kind === "permanent"} onClick={() => setKind("permanent")}>Hiring (permanent / part-time)</Chip></>}
         </div>
       </Field>
