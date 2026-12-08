@@ -34,15 +34,21 @@ def main() -> None:
     if "--only" in sys.argv:
         only = {tuple(map(int, l.split(","))) for l in open(sys.argv[sys.argv.index("--only") + 1]) if "," in l}
         print(f"limited to {len(only)} converted posts")
+    only_dates = {t for t, _ in only} if only else set()
     api_id, api_hash = creds()
     with TelegramClient("jomlocum_admin", api_id, api_hash) as client:
         group = client.get_entity(GROUP)
         found: dict[int, list[int]] = {}
         for tid, label in TOPICS.items():
-            ids = [m.id for m in client.iter_messages(group, reply_to=tid) if m.sender_id == BOT_ID and m.fwd_from is not None
-                   and (only is None or (int(m.fwd_from.date.timestamp()), getattr(m.fwd_from.from_id, "user_id", 0)) in only)]
+            fwds = [m for m in client.iter_messages(group, reply_to=tid) if m.sender_id == BOT_ID and m.fwd_from is not None]
+            def hit(m) -> bool:
+                if only is None: return True
+                t, u = int(m.fwd_from.date.timestamp()), getattr(m.fwd_from.from_id, "user_id", 0)
+                return (t, u) in only or (not u and t in only_dates)  # sender hid forwards → match on date
+            ids = [m.id for m in fwds if hit(m)]
             found[tid] = ids
-            print(f"{label:14} {len(ids):4} bot forwards")
+            hidden = sum(1 for m in fwds if not getattr(m.fwd_from.from_id, "user_id", 0))
+            print(f"{label:14} {len(ids):4} match / {len(fwds):4} bot forwards in topic ({hidden} hidden sender)")
         total = sum(len(v) for v in found.values())
         print(f"TOTAL {total}")
         if not apply or not total:
