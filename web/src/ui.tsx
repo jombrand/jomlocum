@@ -40,7 +40,12 @@ export function JobCard({ l, onOpen }: { l: Listing; onOpen: () => void }) {
       <h3>{l.kind === "available" ? (l.contact_name ?? "Locum available") : (l.clinic_name ?? "Clinic")}{(l.clinic_verified || (l.kind === "available" && l.poster_verified)) && <span className="ok" title="Verified"> ✓</span>}</h3>
       <p className="rate">{rate(l)}</p>
       <p className="muted">📍 {place(l) || "Location TBC"}</p>
-      {l.slots?.length > 0 && <p className="muted">📅 {slot(l.slots[0])}{l.slots.length > 1 ? ` +${l.slots.length - 1} more` : ""}</p>}
+      {l.slots?.length > 0 && (() => {   // show the next upcoming date, not one that has already passed
+        const today = new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);
+        const up = l.slots.filter((x) => x.date >= today);
+        const list = up.length ? up : l.slots;
+        return <p className="muted">📅 {slot(list[0])}{list.length > 1 ? ` +${list.length - 1} more` : ""}</p>;
+      })()}
       {l.kind === "permanent" && !l.slots?.length && <p className="muted">📅 Permanent / part-time</p>}
       <p className="ref">{l.ref}{l.rating_count ? ` · ⭐ ${Number(l.rating_avg).toFixed(1)} (${l.rating_count})` : ""}</p>
     </article>

@@ -347,3 +347,9 @@ Deno.test("clinic: any name after a Clinic label is accepted (owner 8 Dec)", asy
   assertEquals(extractClinic("Clinic: ABC"), "ABC");
   assertEquals(extractClinic("Location: Bandar Dato Onn"), undefined);
 });
+
+Deno.test("time: '9:30PM - 6:30PM' typo = morning start; real overnight kept", () => {
+  assertEquals(extractTime("9:30PM - 6:30PM"), { part: "custom", start: "09:30", end: "18:30" });
+  assertEquals(extractTime("11.00pm – 7.00pm"), { part: "custom", start: "11:00", end: "19:00" });
+  assertEquals(extractTime("10pm-6am"), { part: "custom", start: "22:00", end: "06:00" });
+});

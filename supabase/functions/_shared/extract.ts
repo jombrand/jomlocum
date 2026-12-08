@@ -175,6 +175,8 @@ export function extractTime(text: string): { part: DayPart; start?: string; end?
     if (!ap2 && !ap1) { ap1 = h1 >= 7 && h1 <= 11 ? "am" : "pm"; ap2 = h2 <= 11 && h2 > h1 ? (h2 >= 7 ? "am" : "pm") : "pm"; }
     if (!ap1) ap1 = h1 > (+h2) && ap2 === "pm" ? "am" : ap2;
     if (!ap2) ap2 = h2 < h1 ? "pm" : ap1;
+    // "9:30PM - 6:30PM" / "11PM - 8PM" (both pm, start after end) is a typo for a morning start, not an overnight shift
+    if (m[3] === "pm" && m[6] === "pm" && h1 !== 12 && h1 > h2) ap1 = "am";
     const start = to24(h1, +(m[2] ?? 0), ap1), end = to24(h2, +(m[5] ?? 0), ap2);
     if (start && end) return { part: "custom", start, end };
   }
