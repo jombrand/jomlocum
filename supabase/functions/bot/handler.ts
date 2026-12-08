@@ -479,7 +479,10 @@ async function adminCommand(ctx: Ctx, tgId: number, cmd: string, _arg: string) {
     for (const e of ev) await ctx.tg.send(tgId, `📅 ${e.ref} · ${esc(e.title)}`, { reply_markup: kb([[{ text: "✅ Approve", data: `adm:eok:${e.id}` }, { text: "⛔ Reject", data: `adm:erej:${e.id}` }]]) });
     for (const v of vf) await ctx.tg.send(tgId, `🪪 ${esc(v.who ?? "?")} · ${v.kind.toUpperCase()} ${esc(v.number)}\nCheck against the official register before approving.`,
       { reply_markup: kb([[{ text: "✅ Verified", data: `adm:vok:${v.id}` }, { text: "⛔ Reject", data: `adm:vrej:${v.id}` }]]) });
-    if (!ls.length && !ev.length && !vf.length) await ctx.tg.send(tgId, "Queue is empty. 🎉");
+    const pr = await ctx.sql`select id, ref, coalesce(topic, 'promos') topic, left(text, 600) body from promos where status = 'pending' order by created_at limit 10`;
+    for (const x of pr) await ctx.tg.send(tgId, `${x.topic === "events" ? "📅" : "🛍"} ${x.ref}\n\n${esc(x.body ?? "")}`,
+      { reply_markup: kb([[{ text: "✅ Approve", data: `adm:pok:${x.id}` }, { text: "⛔ Reject", data: `adm:prej:${x.id}` }]]) });
+    if (!ls.length && !ev.length && !vf.length && !pr.length) await ctx.tg.send(tgId, "Queue is empty. 🎉");
   }
 }
 

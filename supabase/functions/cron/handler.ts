@@ -1,11 +1,12 @@
 // Scheduled jobs (pg_cron → pg_net → this function, header x-cron-secret).
-//  ?job=tick  (*/15 min): expire listings, sync dirty cards (F5), flush alerts, delete temp bot replies, review prompts
+//  ?job=tick  (*/15 min): expire listings, sync dirty cards (F5), flush alerts, delete temp bot replies, review prompts, admin watch (>15 min waits)
 //  ?job=setup&phase=probe|bot|group: Telegram setup server-side (_shared/setup.ts)
 //  ?job=daily (17:00 UTC = 01:00 MYT): APC expiry downgrade, events calendar refresh, event card sync
 import { expireJoins } from "../bot/members.ts";
 import { runBackfillMove } from "./backfill_move.ts";
 import { runBackfillCards } from "./backfill_cards.ts";
 import { resumeStuck } from "./resume_stuck.ts";
+import { adminWatch } from "./admin_watch.ts";
 import { type Ctx, syncCard, flushAlerts, syncEvent, refreshCalendar } from "../_shared/service.ts";
 import { kb } from "../_shared/tg.ts";
 import { json } from "../_shared/db.ts";
@@ -56,7 +57,8 @@ export async function runTick(ctx: Ctx) {
     if (a.po_ok) await ctx.tg.send(Number(a.po_tg), `How was the locum for <b>${a.ref}</b>? Rate them:`, { reply_markup: stars() });
     await ctx.sql`update applications set review_prompted_at = now() where id = ${a.id}`;
   }
-  return { expired, synced: dirty.length, alerts, cleaned: trash.length, review_prompts: due.length, joins_expired: joinsExpired };
+  const { notified: admin_alerts } = await adminWatch(ctx);
+  return { expired, synced: dirty.length, alerts, cleaned: trash.length, review_prompts: due.length, joins_expired: joinsExpired, admin_alerts };
 }
 
 export async function runDaily(ctx: Ctx) {

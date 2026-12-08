@@ -178,3 +178,28 @@ Deno.test({ name: "sweep: job filled → pending applications closed + applicant
   assert(s.score < 15, "non-Latin name alone → instant approve");
   await sql`delete from applications where listing_id = ${lid}`; await sql.end();
 });
+
+Deno.test({ name: "admin watch: >15 min waits → one DM per item with action buttons, never repeated", ignore: !DB, sanitizeResources: false, sanitizeOps: false }, async () => {
+  const { adminWatch } = await import("../cron/admin_watch.ts");
+  const sql = postgres(DB!, { prepare: false, max: 2, onnotice: () => {} });
+  await sql`delete from admin_watch`; await sql`delete from bot_state`; await sql`delete from join_requests`; await sql`delete from promos`;
+  await sql`insert into profiles (tg_user_id, tg_started_bot, display_name) values (992001, true, 'Stuck <Sam>'), (992002, true, 'Fresh') on conflict do nothing`;
+  await sql`insert into bot_state (tg_user_id, step, data, updated_at) values (992001, 'need_phone', ${sql.json({ ref: "V0001" })}, now() - interval '20 minutes'),
+    (992002, 'pending', ${sql.json({})}, now() - interval '5 minutes')`;
+  const [jr] = await sql`insert into join_requests (chat_id, tg_user_id, status, score, reasons, created_at) values (${GID}, 992003, 'challenged', 15, ${["no_latin_name"]}, now() - interval '16 minutes') returning id`;
+  await sql`insert into join_requests (chat_id, tg_user_id, status, score, reasons) values (${GID}, 992004, 'challenged', 15, ${["x"]})`;   // only 0 min → not yet
+  const [pr] = await sql`insert into promos (text, created_at) values ('Bur sale 20% off', now() - interval '1 hour') returning id`;
+  const calls: { method: string; body: any }[] = [];
+  const f = (async (url: string, init: RequestInit) => { calls.push({ method: String(url).split("/").pop()!, body: JSON.parse(String(init.body)) }); return new Response(JSON.stringify({ ok: true, result: { message_id: 1 } })); }) as typeof fetch;
+  const ctx = { sql, tg: new Tg("1:T", f, 0), env: { TG_ADMIN_IDS: [111, 222] } } as any;
+  assertEquals((await adminWatch(ctx)).notified, 3);
+  assertEquals(calls.length, 6, "3 items × 2 admins");
+  const t = calls.map((c) => c.body.text).join("\n");
+  assert(t.includes("Join request held") && t.includes("Bur sale") && t.includes("stopped at phone") && t.includes("Stuck &lt;Sam&gt;"));
+  assert(!t.includes("Fresh"), "under 15 min not reported");
+  const btn = calls.flatMap((c) => c.body.reply_markup?.inline_keyboard?.[0] ?? []).map((b: any) => b.callback_data);
+  assert(btn.includes(`adm:jok:${jr.id}`) && btn.includes(`adm:pok:${pr.id}`));
+  calls.length = 0;
+  assertEquals((await adminWatch(ctx)).notified, 0, "deduped"); assertEquals(calls.length, 0);
+  await sql`delete from admin_watch`; await sql`delete from bot_state`; await sql`delete from join_requests`; await sql`delete from promos`; await sql.end();
+});
