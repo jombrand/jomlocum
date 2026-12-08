@@ -184,7 +184,7 @@ Every job post here now becomes a standard card you can filter and apply to in o
 <b>Do this once (1 minute)</b>
 1️⃣ Tap <b>▶️ Start JomLocum</b> below
 2️⃣ Choose your role and state
-3️⃣ Share your phone number (sent only to a clinic or locum you accept)
+3️⃣ (Optional) Add your phone number, shared only with a clinic or locum you accept
 4️⃣ (Optional) Upload your CV/Resume for a better locum request approval chance
 
 <b>Then</b>
@@ -195,4 +195,4 @@ Every job post here now becomes a standard card you can filter and apply to in o
 ━━━━━━━━━━
 📣 <b>Malaysia Dental Locum kini menggunakan JomLocum</b>
 Setiap iklan kerja kini dipaparkan sebagai kad standard yang mudah ditapis dan dimohon dengan satu tekan. Nombor telefon tidak lagi dipaparkan secara umum.
-<b>Buat sekali (1 minit):</b> tekan <b>▶️ Start JomLocum</b>, pilih peranan dan negeri, kongsi nombor telefon (hanya untuk klinik/locum yang anda terima), dan (pilihan) muat naik CV anda.`;
+<b>Buat sekali (1 minit):</b> tekan <b>▶️ Start JomLocum</b>, pilih peranan dan negeri, (pilihan) kongsi nombor telefon, hanya untuk klinik/locum yang anda terima, dan (pilihan) muat naik CV anda.`;
