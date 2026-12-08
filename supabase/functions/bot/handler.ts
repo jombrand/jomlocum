@@ -254,10 +254,16 @@ async function onConsent(ctx: Ctx, p: Profile, cq: Any, purpose: string, yes: bo
     if (st?.step === "pending" && st.data.payload) return await runPayload(ctx, p, st.data.payload);
     return await showMenu(ctx, p);
   }
-  await ctx.tg.send(tgId, "Who are you?", { reply_markup: kb(SEGMENTS.map((s) => [{ text: s.label, data: `seg:${s.key}` }])) });
+  const admin = ctx.env.TG_ADMIN_IDS.includes(tgId);
+  await ctx.tg.send(tgId, admin ? "Who are you?\n<i>Admin: a role is only needed if you also want to post or apply (e.g. for testing). Review alerts work without one.</i>" : "Who are you?",
+    { reply_markup: kb([...SEGMENTS.map((s) => [{ text: s.label, data: `seg:${s.key}` }]), ...(admin ? [[{ text: "🛡 Skip — admin only", data: "seg:admin" }]] : [])]) });
 }
 
 async function onSegment(ctx: Ctx, p: Profile, cq: Any, seg: string) {
+  if (seg === "admin" && ctx.env.TG_ADMIN_IDS.includes(Number(p.tg_user_id))) {
+    return void await ctx.tg.edit(Number(p.tg_user_id), cq.message.message_id,
+      "🛡 <b>Admin account ready.</b>\nReview alerts arrive here automatically (anything waiting over 15 min).\n\n/queue · posts, promos, events, verifications\n/joins · held join requests\n/stats · funnel\n\nTap /start any time to set up a member role.");
+  }
   const s = SEGMENTS.find((x) => x.key === seg);
   if (!s) return;
   await ctx.sql`update profiles set role = ${s.role}::user_role, segment = ${s.key}::segment where id = ${p.id}`;
