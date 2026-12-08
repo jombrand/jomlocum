@@ -154,3 +154,27 @@ Deno.test({ name: "D-42 resume_stuck: one continue DM per stuck person; skips 'N
   assertEquals((await sql`select count(*)::int n from bot_state where tg_user_id = 990001`)[0].n, 0, "stale step cleared");
   await sql`delete from bot_state`; await sql.end();
 });
+
+Deno.test({ name: "sweep: job filled → pending applications closed + applicant told; non-Latin name alone isn't challenged", ignore: !DB, sanitizeResources: false, sanitizeOps: false }, async () => {
+  const { setListingStatus } = await import("../_shared/service.ts");
+  const { screenJoin } = await import("../_shared/screen.ts");
+  const sql = postgres(DB!, { prepare: false, max: 2, onnotice: () => {} });
+  await sql`insert into profiles (tg_user_id, tg_started_bot, display_name) values (991001, true, 'Poster'), (991002, true, 'Applicant'), (991003, false, 'Quiet') on conflict do nothing`;
+  const [{ id: pid }] = await sql`select id from profiles where tg_user_id = 991001`;
+  const [{ ref, id: lid }] = await sql`insert into listings (kind, role_needed, poster_id, area, status, source) values ('locum_vacancy', 'dsa', ${pid}, 'Puchong', 'draft', 'telegram') returning ref, id`;
+  await sql`update listings set status = 'open', rate_amount_sen = 1500, rate_unit = 'hour', state_id = (select id from regions where level = 1 limit 1) where ref = ${ref}`;
+  await sql.begin(async (t) => {
+    await t`set local session_replication_role = replica`;
+    await t`insert into applications (listing_id, applicant_id) select ${lid}, id from profiles where tg_user_id in (991002, 991003)`;
+  });
+  const calls: { method: string; body: any }[] = [];
+  const f = (async (url: string, init: RequestInit) => { calls.push({ method: String(url).split("/").pop()!, body: JSON.parse(String(init.body)) }); return new Response(JSON.stringify({ ok: true, result: { message_id: 1 } })); }) as typeof fetch;
+  await setListingStatus({ sql, tg: new Tg("1:T", f, 0), env: { TG_BOT_USERNAME: "JomLocumBot", WEB_URL: "https://x.test/jl", TG_GROUP_ID: GID } } as any, ref, pid, "filled");
+  assertEquals((await sql`select count(*)::int n from applications where listing_id = ${lid} and status = 'declined'`)[0].n, 2);
+  const dms = calls.filter((c) => c.method === "sendMessage" && c.body.chat_id === 991002);
+  assertEquals(dms.length, 1); assert(dms[0].body.text.includes("has been filled"));
+  assertEquals(calls.filter((c) => c.body.chat_id === 991003).length, 0, "no DM to someone who never started the bot");
+  const s = screenJoin({ user: { id: 1, is_bot: false, first_name: "陈美玲", username: "mlchen" } } as any);
+  assert(s.score < 15, "non-Latin name alone → instant approve");
+  await sql`delete from applications where listing_id = ${lid}`; await sql.end();
+});

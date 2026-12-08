@@ -156,6 +156,21 @@ export async function setListingStatus(ctx: Ctx, ref: string, actorProfileId: st
        and status in ('open','filled','pending_review','draft') returning id`;
   if (!r.length) throw Object.assign(new Error("You can only change your own open listings."), { code: "P0001" });
   await syncCard(ctx, ref);
+  if (status !== "open") await closePendingApplications(ctx, ref, status);
+}
+
+// Job filled/cancelled → close pending applications and tell each applicant (no dangling "applied").
+async function closePendingApplications(ctx: Ctx, ref: string, status: "filled" | "cancelled") {
+  const rows = await ctx.sql`
+    update applications a set status = 'declined' from listings l
+     where l.id = a.listing_id and l.ref = ${ref} and a.status in ('applied','shortlisted')
+    returning (select tg_user_id from profiles p where p.id = a.applicant_id and p.tg_started_bot) tg`;
+  const why = status === "filled" ? "has been filled" : "was cancelled by the poster";
+  for (const r of rows) {
+    if (!r.tg) continue;
+    await ctx.tg.send(Number(r.tg), `ℹ️ Job <b>${ref}</b> ${why}. Your application is closed.`,
+      { reply_markup: kb([[{ text: "🔎 More jobs", web_app: `${ctx.env.WEB_URL}/#/jobs` }]]) });
+  }
 }
 
 // ───────── alerts ─────────

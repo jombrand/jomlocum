@@ -220,7 +220,7 @@ APC valid until: 31/12/2027`));
 
   // 10c. D-34 member management: /joins → approve; /ban + /unban; unanswered challenge expires after 24 h
   calls.length = 0;
-  const jUser = { id: 5301, is_bot: false, first_name: "فرح" } as ReturnType<typeof user>;   // non-Latin name → checked, not auto-approved
+  const jUser = { id: 5301, is_bot: false, first_name: "فرح" } as ReturnType<typeof user>;   // non-Latin name + no username → role pick, not auto-approved
   await handleUpdate(ctx, { update_id: upd++, chat_join_request: { chat: { id: GROUP }, from: jUser, user_chat_id: jUser.id, date: 0 } });
   const [jr1] = await sql`select id, status from join_requests where tg_user_id = 5301`;
   assertEquals(jr1.status, "challenged");
@@ -240,7 +240,7 @@ APC valid until: 31/12/2027`));
   assertEquals((await sql`select count(*)::int n from banned_tg_users where tg_user_id = 5301`)[0].n, 0, "non-admin cannot ban");
   const stale = { id: 5303, is_bot: false, first_name: "スロー" } as ReturnType<typeof user>;
   await handleUpdate(ctx, { update_id: upd++, chat_join_request: { chat: { id: GROUP }, from: stale, user_chat_id: stale.id, date: 0 } });
-  await sql`update join_requests set created_at = now() - interval '25 hours' where tg_user_id = 5303`;
+  await sql`update join_requests set status = 'challenged', score = 30, created_at = now() - interval '25 hours' where tg_user_id = 5303`;
   const jt = await runTick(ctx);
   assertEquals(jt.joins_expired, 1, JSON.stringify(jt));
   assert(calls.some((c) => c.method === "declineChatJoinRequest" && c.body.user_id === 5303));

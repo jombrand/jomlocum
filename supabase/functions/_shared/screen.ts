@@ -19,7 +19,7 @@ export function screenJoin(c: JoinCandidate): Screen {
   if (SPAM_NAME.test(name) || SPAM_NAME.test(c.user.username ?? "")) { score += 60; reasons.push("spam_name"); }
   if (c.bio && (SPAM_NAME.test(c.bio) || LINK.test(c.bio))) { score += 60; reasons.push("spam_bio"); }
   if (LINK.test(name)) { score += 60; reasons.push("link_in_name"); }
-  if (!/[a-z]/i.test(name)) { score += 15; reasons.push("no_latin_name"); }
+  if (!/[a-z]/i.test(name)) { score += 10; reasons.push("no_latin_name"); }   // Chinese/Tamil/Jawi names are normal here: only + no username (15) → role pick
   if (!c.user.username) { score += 5; reasons.push("no_username"); }
   return { verdict: score >= 60 ? "decline" : "challenge", score, reasons };
 }
