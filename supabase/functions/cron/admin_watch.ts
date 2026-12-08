@@ -2,6 +2,7 @@
 // (deduped in admin_watch) with the same Approve/Reject buttons as /queue and /joins. Max 15 items per run; the rest come next tick.
 import { type Ctx } from "../_shared/service.ts";
 import { kb } from "../_shared/tg.ts";
+import { deliverFeedback } from "../bot/feedback.ts";
 
 const esc = (s: unknown) => String(s ?? "").replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]!));
 const ago = (t: string | Date) => { const m = Math.round((Date.now() - new Date(t).getTime()) / 60000); return m < 120 ? `${m} min` : `${Math.round(m / 60)} h`; };
@@ -12,7 +13,13 @@ type Item = { kind: string; item: string; text: string; buttons?: { text: string
 
 export async function adminWatch(ctx: Ctx): Promise<{ notified: number }> {
   if (!ctx.env.TG_ADMIN_IDS.length) return { notified: 0 };
+  // feedback that reached no admin yet (e.g. no admin had pressed Start): retry every tick
+  for (const f of await ctx.sql`select id from feedback where delivered_at is null and created_at > now() - interval '30 days' order by created_at limit 10`)
+    if (!(await deliverFeedback(ctx, f.id))) break;
   const items: Item[] = [];
+  for (const f of await ctx.sql`select id, ref, created_at from feedback where status = 'open' and delivered_at is not null and created_at < now() - interval '24 hours'`)
+    items.push({ kind: "feedback", item: f.id, text: `💬 <b>Feedback ${f.ref} still unanswered</b> · ${ago(f.created_at)}`,
+      buttons: [{ text: "↩️ Reply", data: `adm:fbr:${f.id}` }, { text: "✅ Close", data: `adm:fbc:${f.id}` }] });
   for (const j of await ctx.sql`select id, tg_user_id, score, reasons, created_at from join_requests where status = 'challenged' and created_at < now() - interval '15 minutes'`)
     items.push({ kind: "join", item: String(j.id), text: `🚪 <b>Join request held</b> · ${ago(j.created_at)}\n<a href="tg://user?id=${j.tg_user_id}">Open profile</a> · score ${j.score} (${esc(j.reasons.join(", "))})`,
       buttons: [{ text: "✅ Approve", data: `adm:jok:${j.id}` }, { text: "⛔ Decline", data: `adm:jno:${j.id}` }] });

@@ -225,6 +225,23 @@ APC valid until: 31/12/2027`));
   assertEquals(gev?.status, "approved"); assertEquals(gev.s, "2027-01-20 09:00"); assert(gev.tg_message_id, "linked to the topic post (no duplicate card)");
   assertEquals((await sql`select count(*)::int n from public_events where title like 'Composite Masterclass%' and fee_sen = 35000 and venue like 'Hotel Bangi%'`)[0].n, 1, "visible to web app with fee + venue");
 
+  // 9f. 💬 Feedback: private member → admins → admin replies via bot (admin never exposed); works before sign-up
+  calls.length = 0;
+  const fbUser = user(6101, "Nurul");
+  await handleUpdate(ctx, dm(fbUser, "/start fb"));
+  assert(lastTo(calls, 6101)?.body.text.includes("Write your feedback"), "feedback prompt, no sign-up wall");
+  await handleUpdate(ctx, dm(fbUser, "The Apply button does nothing on my phone"));
+  assert(lastTo(calls, 6101)?.body.text.includes("Sent privately"), "member told it's private");
+  const fa = lastTo(calls, ADMIN);
+  assert(fa?.body.text.includes("The Apply button does nothing"), "admin got it");
+  const rb = btns(fa).find((b) => b.callback_data?.startsWith("adm:fbr:"))!;
+  await handleUpdate(ctx, cb(user(ADMIN, "Ame"), rb.callback_data!, 89));
+  await handleUpdate(ctx, dm(user(ADMIN, "Ame"), "Thanks! Fixed now, please try again."));
+  const back = lastTo(calls, 6101);
+  assert(back?.body.text.includes("Reply from JomLocum admin") && back.body.text.includes("Fixed now"), "reply relayed by the bot");
+  assertEquals((await sql`select status from feedback where tg_user_id = 6101`)[0].status, "replied");
+  assert(!calls.some((c) => c.body.chat_id === 6101 && JSON.stringify(c.body).includes(String(ADMIN))), "admin id never shown to the member");
+
   // 10b. Dry run: join requests + group posts are logged only — zero Telegram calls
   calls.length = 0;
   ctx.env.INTAKE_DRY_RUN = true; ctx.env.JOIN_DRY_RUN = true;

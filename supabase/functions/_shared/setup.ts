@@ -5,7 +5,7 @@
 //   group  + topics create/rename/open/close, General closed+hidden, member permissions, pinned rules  (VISIBLE to members)
 import type { Sql } from "./db.ts";
 import type { Tg } from "./tg.ts";
-import { directory, movedNotice, viewOnlyNotice, PINNED_RULES, TEMPLATES } from "./copy.ts";
+import { directory, movedNotice, viewOnlyNotice, PINNED_RULES, TEMPLATES, FEEDBACK_PIN, SUPPORT_CAPTION } from "./copy.ts";
 
 // D-29 (owner, 7 Dec 2026). open = members may post; aliases = legacy names to adopt instead of creating a duplicate.
 export const TOPICS = [
@@ -18,13 +18,15 @@ export const TOPICS = [
   { key: "hiring", name: "📋 View Hiring Listings", color: 16749490, closed: true, view: true, aliases: ["view hiring listings", "hiring ads"] },
   { key: "promos", name: "🛍 Suppliers New Catalog & Promos", color: 16478047, closed: false, aliases: ["suppliers new catalog & promos", "suppliers new catalog and promos"] },
   { key: "events", name: "📅 Dental Events", color: 16478047, closed: false, aliases: ["dental events", "upcoming dental events"] },
+  // owner 8 Dec: closed to posts; members write privately via the bot button in the pin
+  { key: "feedback", name: "💬 Feedback & Support", color: 9367192, closed: true, view: true, aliases: ["feedback", "feedback & support"] },
 ];
 /** Legacy topics to close (merged elsewhere). */
 // D-33 topic icons (open topics only; closed topics get none). First emoji Telegram offers as a topic icon wins.
 export const ICONS: Record<string, string[]> = {
   intake: ["✍", "📝", "✏", "📣"], dentist: ["🦷", "🩺", "👨‍⚕", "💉", "🔎"], dsa: ["🧑‍⚕", "👩‍⚕", "💉", "🩺", "🧪"],
   locums: ["🙋", "🙋‍♀", "👋", "⭐", "🔥"], hiring_post: ["💼", "📣", "📢", "📌"], hiring: ["📋", "🗂", "📁", "📊", "💼"],
-  promos: ["🛍", "🛒", "🎁", "💰"], events: ["📅", "📆", "🎓", "🎉"],
+  promos: ["🛍", "🛒", "🎁", "💰"], events: ["📅", "📆", "🎓", "🎉"], feedback: ["💬", "💡", "❤", "📢"],
 };
 const plain = (e: string) => e.replace(/\uFE0F/g, "");
 
@@ -69,7 +71,7 @@ export async function runSetup(tg: Tg, sql: Sql, o: SetupOpts) {
     { command: "jobs", description: "🔎 Find jobs" }, { command: "alerts", description: "🔔 Job alerts" },
     { command: "post", description: "✍️ Post a job" }, { command: "my", description: "📋 My listings" },
     { command: "profile", description: "👤 Profile & verification" }, { command: "event", description: "📅 Submit a dental event" },
-    { command: "privacy", description: "🔐 Privacy, export, delete" }, { command: "help", description: "Menu" },
+    { command: "privacy", description: "🔐 Privacy, export, delete" }, { command: "feedback", description: "💬 Feedback & support (private)" }, { command: "help", description: "Menu" },
   ];
   await tg.call("setMyCommands", { commands, scope: { type: "all_private_chats" } });
   await tg.call("setMyCommands", { commands: [], scope: { type: "all_group_chats" } });
@@ -141,18 +143,19 @@ export async function runSetup(tg: Tg, sql: Sql, o: SetupOpts) {
   const tid = async (k: string) => Number((await sql`select thread_id from tg_topics where key = ${k}`)[0].thread_id);
   // pins are idempotent: edit our earlier pinned message (app_kv pin:<key>) instead of pinning a new one
   // thread: topic id, "general" for General, or undefined = look up our topic by key
-  const pin = async (k: string, text: string, thread?: number | "general") => {
+  const pin = async (k: string, text: string, thread?: number | "general", markup?: unknown) => {
+    const extra = markup ? { reply_markup: markup } : {};
     const where = thread ?? await tid(k);
     const [prev] = await sql`select value from app_kv where key = ${"pin:" + k}`;
     if (!prev && where === "general") await tg.call("unpinAllGeneralForumTopicMessages", { chat_id: gid });
     else if (!prev && thread === undefined) await tg.call("unpinAllForumTopicMessages", { chat_id: gid, message_thread_id: where });   // our topics: clear pins from older setup runs
     if (prev) {
-      const e = await tg.edit(gid, Number(prev.value.message_id), text);
+      const e = await tg.edit(gid, Number(prev.value.message_id), text, extra);
       if (e.ok || /not modified/i.test(e.description ?? "")) return;
       // only replace the pin when our old message is really gone; any other failure (rate limit…) → keep it, no duplicate pin
       if (!/not found|MESSAGE_ID_INVALID|can't be edited/i.test(e.description ?? "")) { log.push(`✖ pin ${k}: ${e.description}`); return; }
     }
-    const m = await tg.send(gid, text, where === "general" ? {} : { message_thread_id: where });
+    const m = await tg.send(gid, text, where === "general" ? extra : { message_thread_id: where, ...extra });
     if (!m.ok) { log.push(`✖ pin ${k}: ${m.description}`); return; }
     await tg.call("pinChatMessage", { chat_id: gid, message_id: m.result!.message_id, disable_notification: true });
     await sql`insert into app_kv values (${"pin:" + k}, ${sql.json({ message_id: m.result!.message_id })}) on conflict (key) do update set value = excluded.value`;
@@ -168,6 +171,29 @@ export async function runSetup(tg: Tg, sql: Sql, o: SetupOpts) {
   const nameOf = Object.fromEntries(TOPICS.map((t) => [t.key, t.name]));
   for (const [k, src] of [["dentist", "intake"], ["dsa", "intake"], ["hiring", "hiring_post"]] as const)
     if (have.has(k) && ids[src]) await pin(k, viewOnlyNotice(`https://t.me/${o.groupUsername}/${ids[src]}`, nameOf[src], botName));
+  if (have.has("feedback")) {
+    // DuitNow QR first (photo pin, edited in place on re-runs), then the feedback button pin on top
+    const fid = await tid("feedback");
+    const [sp] = await sql`select value from app_kv where key = 'pin:support'`;
+    const qr = `${o.webUrl.replace(/\/$/, "")}/duitnow.jpg`;
+    let done = false;
+    if (sp) {
+      const e = await tg.call("editMessageCaption", { chat_id: gid, message_id: Number(sp.value.message_id), caption: SUPPORT_CAPTION, parse_mode: "HTML" });
+      done = e.ok || /not modified/i.test(e.description ?? "");
+    }
+    if (!done) {
+      if (!sp) await tg.call("unpinAllForumTopicMessages", { chat_id: gid, message_thread_id: fid });
+      const m = await tg.call<{ message_id: number }>("sendPhoto", { chat_id: gid, message_thread_id: fid, photo: qr, caption: SUPPORT_CAPTION, parse_mode: "HTML" });
+      if (m.ok) {
+        await tg.call("pinChatMessage", { chat_id: gid, message_id: m.result!.message_id, disable_notification: true });
+        await sql`insert into app_kv values ('pin:support', ${sql.json({ message_id: m.result!.message_id })}) on conflict (key) do update set value = excluded.value`;
+      } else log.push(`✖ support QR: ${m.description}`);
+    }
+    const bot = (out.bot as { username?: string } | undefined)?.username ?? "JomLocumBot";
+    await pin("feedback", FEEDBACK_PIN.replace("{bot}", bot), fid,
+      { inline_keyboard: [[{ text: "💬 Send feedback privately", url: `https://t.me/${bot}?start=fb` }]] });
+    log.push("✔ feedback + support pinned");
+  }
   log.push("✔ rules + how-to pinned");
   const topicIds = Object.fromEntries((await sql`select key, thread_id from tg_topics`).map((t) => [t.key, Number(t.thread_id)]));
   const link = (k: string) => `https://t.me/${o.groupUsername}/${topicIds[k]}`;

@@ -12,6 +12,7 @@ import {
 import { handleIntake, askNextField, applyFix, guardGroupMessage } from "./intake.ts";
 import { onJoinRequest, onJoinCallback } from "./join.ts";
 import { onPromoMessage, decidePromo } from "./promo.ts";
+import { startFeedback, onFeedbackMessage, onFeedbackAdmin, onAdminReply } from "./feedback.ts";
 
 // deno-lint-ignore no-explicit-any
 type Any = any;
@@ -83,7 +84,8 @@ async function onPrivate(ctx: Ctx, msg: Any) {
   const tgId = msg.from.id;
   const text: string = msg.text ?? "";
   const p = await upsertTgProfile(ctx, msg.from, true);
-  if (p.banned_at) return void await ctx.tg.send(tgId, "Your account is restricted. Contact the admin if you think this is a mistake.");
+  if (p.banned_at && text !== "/feedback" && (await getStep(ctx, tgId))?.step !== "feedback")   // restricted members can still appeal privately
+    return void await ctx.tg.send(tgId, "Your account is restricted. If you think this is a mistake, send /feedback.");
 
   if (msg.contact) {
     if (msg.contact.user_id !== tgId) return void await ctx.tg.send(tgId, "Please share your own number using the button.");
@@ -98,6 +100,11 @@ async function onPrivate(ctx: Ctx, msg: Any) {
     return;
   }
 
+  {
+    const st0 = await getStep(ctx, tgId);
+    if (st0?.step === "feedback" && !(text.startsWith("/") && text !== "/feedback")) return await onFeedbackMessage(ctx, p, msg);
+    if (st0?.step === "fb_reply" && text && !text.startsWith("/") && ctx.env.TG_ADMIN_IDS.includes(tgId)) return await onAdminReply(ctx, tgId, st0.data.id, text);
+  }
   if (msg.document) return await onCvUpload(ctx, p, msg.document);
   if (msg.photo && !text) return void await ctx.tg.send(tgId, CV_PHOTO);
 
@@ -114,6 +121,7 @@ async function onPrivate(ctx: Ctx, msg: Any) {
       case "/profile": return await profileView(ctx, p);
       case "/privacy": return await privacyView(ctx, p);
       case "/cv": return await cvView(ctx, p);
+      case "/feedback": case "/support": return await startFeedback(ctx, p);
       case "/event": return void await ctx.tg.send(tgId, "Submit a dental event (CPD, course, talk, exhibition). Our admin approves it before it appears in 📅 Dental Events.",
         { reply_markup: kb([[{ text: "📅 Submit an event", web_app: `${ctx.env.WEB_URL}/#/events/new` }]]) });
       case "/cancel": await clearStep(ctx, tgId); return void await ctx.tg.send(tgId, "Cancelled.", { reply_markup: MENU(ctx.env) });
@@ -215,6 +223,7 @@ async function requireOnboarded(ctx: Ctx, p: Profile): Promise<boolean> {
 
 async function onStart(ctx: Ctx, p: Profile, payload: string) {
   const tgId = Number(p.tg_user_id);
+  if (payload === "fb") return await startFeedback(ctx, p);   // feedback never waits for sign-up (stuck people must be able to report it)
   if (payload) await setStep(ctx, tgId, "pending", { payload });
   if (payload.startsWith("ob_")) await audit(ctx, String(tgId), "onboard_link", "profile", p.id, { src: payload.slice(3, 30), returning: !!p.onboarded_at });
   // posters finishing / managing their own post only need consent (given by posting), not the full member setup
@@ -239,7 +248,7 @@ async function runPayload(ctx: Ctx, p: Profile, payload: string) {
 }
 
 async function showMenu(ctx: Ctx, p: Profile) {
-  await ctx.tg.send(Number(p.tg_user_id), "What would you like to do?\n\n🔎 Find Jobs – browse by role and state\n🔔 Job Alerts – get matching jobs by DM\n✍️ Post a Job – send your job in any format\n📋 My Listings – applicants and status",
+  await ctx.tg.send(Number(p.tg_user_id), "What would you like to do?\n\n🔎 Find Jobs – browse by role and state\n🔔 Job Alerts – get matching jobs by DM\n✍️ Post a Job – send your job in any format\n📋 My Listings – applicants and status\n💬 /feedback – errors, ideas, questions (private to admins)",
     { reply_markup: MENU(ctx.env) });
 }
 
@@ -379,7 +388,7 @@ async function startApply(ctx: Ctx, p: Profile, ref: string) {
 // ───────── post ─────────
 async function postStart(ctx: Ctx, p: Profile) {
   if (!(await requireOnboarded(ctx, p))) return;
-  if (p.role === "supplier") return void await ctx.tg.send(Number(p.tg_user_id), "Supplier accounts cannot post jobs. Use /event to submit an event, or contact the admin for promotion.");
+  if (p.role === "supplier") return void await ctx.tg.send(Number(p.tg_user_id), "Supplier accounts cannot post jobs. Use /event to submit an event, or use /feedback to ask about promotion.");
   await setStep(ctx, Number(p.tg_user_id), "post");
   await ctx.tg.send(Number(p.tg_user_id), "Send your job in one message, any format. Include:\n• role (dentist / DSA)\n• date and time\n• area\n• rate (a number)\n• clinic name and contact name\n\nExample:\n<i>Locum dentist needed 12 Dec 9am-6pm at Klinik Pergigian Senyum, Puchong. RM40/hr or 40%. Contact Dr Lim.</i>",
     { reply_markup: kb([[{ text: "📝 Use the form instead", web_app: `${ctx.env.WEB_URL}/#/post` }]]) });
@@ -514,6 +523,7 @@ async function onAdminCallback(ctx: Ctx, cq: Any, parts: string[]) {
   const chat = cq.message.chat.id, mid = cq.message.message_id;
   const m = await memberCallback(ctx, tgId, action, id);
   if (m !== null) return void await ctx.tg.edit(chat, mid, m);
+  if (await onFeedbackAdmin(ctx, tgId, action, id)) return void await ctx.tg.answer(cq.id);
   if (action === "ok") {
     const [l] = await ctx.sql`select id from listings where ref = ${id} and status = 'pending_review'`;
     if (l) { await publishListing(ctx, l.id); await audit(ctx, `admin:${tgId}`, "approve", "listing", id); }
@@ -564,6 +574,9 @@ async function onCallback(ctx: Ctx, cq: Any) {
   if (p.banned_at) return;
   switch (parts[0]) {
     case "c": return await onConsent(ctx, p, cq, parts[1], parts[2] === "y");
+    case "fb":
+      if (parts[1] === "new") return await startFeedback(ctx, p);
+      await clearStep(ctx, Number(p.tg_user_id)); return void await ctx.tg.edit(Number(p.tg_user_id), cq.message.message_id, "Feedback cancelled.");
     case "seg": return await onSegment(ctx, p, cq, parts[1]);
     case "hs": return await onHomeState(ctx, p, cq, Number(parts[1]));
     case "fj":

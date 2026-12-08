@@ -15,6 +15,7 @@ run_psql -q -v ON_ERROR_STOP=1 -d $DB -f "$PWD/supabase/migrations/0008_apply_nu
 run_psql -q -v ON_ERROR_STOP=1 -d $DB -f "$PWD/supabase/migrations/0009_cv.sql" >/dev/null
 run_psql -q -v ON_ERROR_STOP=1 -d $DB -f "$PWD/supabase/migrations/0010_backfill_cards.sql" >/dev/null
 run_psql -q -v ON_ERROR_STOP=1 -d $DB -f "$PWD/supabase/migrations/0011_admin_watch.sql" >/dev/null
+run_psql -q -v ON_ERROR_STOP=1 -d $DB -f "$PWD/supabase/migrations/0012_feedback.sql" >/dev/null
 run_psql -q -v ON_ERROR_STOP=1 -d $DB -f "$PWD/supabase/seed/seed.sql" >/dev/null
 run_psql -q -d postgres -c "alter user $PGU password '${PGPASSWORD:-postgres}'" >/dev/null
 TEST_DB=jl_test PSQL=run_psql bash -c "$(declare -f run_psql); PGU=$PGU; $(sed -n '/^DB=/,$p' scripts/test_sql.sh)"

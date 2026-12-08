@@ -85,7 +85,7 @@ export async function decidePromo(ctx: Ctx, adminTgId: number, id: string, appro
   const [org] = await ctx.sql`select o.name from orgs o join org_members m on m.org_id = o.id where m.profile_id = ${pr.poster_id} limit 1`;
   await audit(ctx, `admin:${adminTgId}`, approve ? "approve" : "reject", "promo", pr.ref);
   if (!approve) {
-    if (p?.tg_started_bot) await ctx.tg.send(Number(p.tg_user_id), `Your ${L.what} ${pr.ref} was not approved. Please contact the admin for details.`);
+    if (p?.tg_started_bot) await ctx.tg.send(Number(p.tg_user_id), `Your ${L.what} ${pr.ref} was not approved. Questions? Send /feedback here.`);
     return `⛔ ${pr.ref} rejected`;
   }
   const [t] = await ctx.sql`select thread_id from tg_topics where key = ${pr.topic ?? "promos"}`;

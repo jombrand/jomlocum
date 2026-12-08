@@ -3,7 +3,7 @@ export const NOTICE_VERSION = "2026-12-v2";
 
 export const R_REPLY: Record<string, string> = {
   R1: "This group is for dental jobs only (dentists and dental surgery assistants).",
-  R2: "Advertising, promotions and links are not allowed here. For supplier or event promotion, contact the admin.",
+  R2: "Advertising, promotions and links are not allowed here. Supplier promos go in 🛍 Suppliers New Catalog &amp; Promos; events in 📅 Dental Events.",
   R3: "Your post is missing some details. Please add the role, date, location and rate.",
   R4: "Please do not share patient details or identity card numbers. Your post was removed to protect privacy.",
   R5: "Job requirements cannot be based on race or religion. Language, gender and marital preferences are fine and are shown on the card.",
@@ -82,6 +82,8 @@ Courses, CPD and events → <b>📅 Dental Events</b> (admin approves before it 
 5. Rate or salary must include a number. The amount is your choice.
 6. Be respectful. Repeated breaks = removal.
 
+<b>Questions, problems or ideas?</b> Use <b>💬 Feedback &amp; Support</b>: your message goes privately to the admins. Please don't DM admins directly.
+
 Free for everyone. Web app: {web_url}`;
 
 /** Copy-paste templates pinned in each posting topic (D-29). <pre> = tap-to-copy in Telegram. Parsed by extract.ts. */
@@ -153,6 +155,7 @@ ${a("promos", "🛍 Suppliers New Catalog & Promos")}: admin approval
 ${a("events", "📅 Dental Events")}: admin approval
 
 ${a("rules", "📌 Rules & How to Post")}
+${a("feedback", "💬 Feedback & Support")}: private messages to the admins (please don't DM admins), and how to support this free service
 🔔 Job alerts by DM: <a href="https://t.me/${bot}?start=onb">start @${bot}</a>`;
 }
 
@@ -196,3 +199,27 @@ Every job post here now becomes a standard card you can filter and apply to in o
 📣 <b>Malaysia Dental Locum kini menggunakan JomLocum</b>
 Setiap iklan kerja kini dipaparkan sebagai kad standard yang mudah ditapis dan dimohon dengan satu tekan. Nombor telefon tidak lagi dipaparkan secara umum.
 <b>Buat sekali (1 minit):</b> tekan <b>▶️ Start JomLocum</b>, pilih peranan dan negeri, (pilihan) kongsi nombor telefon, hanya untuk klinik/locum yang anda terima, dan (pilihan) muat naik CV anda.`;
+
+// Owner 8 Dec: 💬 Feedback & Support (closed topic; messages go privately to admins through the bot)
+export const FEEDBACK_PIN = `💬 <b>Feedback &amp; Support</b>
+
+Found an error, have a suggestion, or need help? Tap the button below and write to us. Your message goes <b>privately</b> to the admins through @{bot}: only you and the admins can see it, and we reply there.
+
+Please don't DM admins directly. Using this button means every message is tracked and answered.
+
+<i>Mesej anda dihantar secara peribadi kepada admin melalui bot. Hanya anda dan admin boleh melihatnya.</i>`;
+
+export const FEEDBACK_ASK = `💬 <b>Write your feedback</b>
+Type your message: an error, a suggestion or a question. A screenshot is welcome (send it as a photo with a caption).
+
+It goes privately to the JomLocum admins only, together with your Telegram name, so we can reply to you here. No patient details, please.`;
+
+/** Caption for the pinned DuitNow QR photo (Telegram caption limit: 1024 chars). */
+export const SUPPORT_CAPTION = `☕ <b>Keep JomLocum free for Malaysian dentistry</b>
+
+This channel, the bot and the web app are run by one person. Hosting and upkeep cost up to <b>RM500 a month</b>. If JomLocum helped you find a locum or fill a slot, you can chip in any amount by DuitNow: scan the QR and pay to <b>SIMPLE COMPLEX VENTURE</b>.
+
+Every ringgit keeps this free for the whole dental community. Thank you! 🙏
+
+<i>Sokong JomLocum: imbas QR DuitNow, sebarang jumlah. Terima kasih!</i>
+<i>Voluntary contribution to the operator, not a tax-deductible donation.</i>`;
