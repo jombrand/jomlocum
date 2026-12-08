@@ -11,7 +11,7 @@ so 🦷 / 🧑‍⚕️ / 📋 / 🙋 show only standard bot cards. Runs as YOUR
 Matches ONLY: messages in those topics, sent by @JomLocumBot, that are forwards. Cards, pins and member posts are never touched.
 Reuses jomlocum_admin.session if you still have it. Delete that file when finished.
 """
-import getpass, sys, time
+import getpass, sys, time, re
 from telethon.sync import TelegramClient
 from telethon.errors import FloodWaitError
 
@@ -19,14 +19,22 @@ GROUP = "malaysiadental"
 BOT_ID = 9022126660
 TOPICS = {32603: "🦷 Dentist", 32605: "🧑‍⚕️ DSA", 32610: "📋 Hiring", 32607: "🙋 Available"}
 
+def creds() -> tuple[int, str]:
+    """API id/hash from env (set TG_API_ID / TG_API_HASH in this cmd window) or typed. Hidden prompts break Ctrl+V on Windows."""
+    import os
+    api_id = (os.environ.get("TG_API_ID") or input("API id: ")).strip()
+    api_hash = re.sub(r"[^0-9a-fA-F]", "", os.environ.get("TG_API_HASH") or input("API hash: ")).lower()
+    if not api_id.isdigit() or len(api_hash) != 32:
+        sys.exit(f"API id must be digits and hash 32 hex chars (got {len(api_hash)}). Copy them again from my.telegram.org.")
+    return int(api_id), api_hash
+
 def main() -> None:
     apply = "--apply" in sys.argv
     only = None
     if "--only" in sys.argv:
         only = {tuple(map(int, l.split(","))) for l in open(sys.argv[sys.argv.index("--only") + 1]) if "," in l}
         print(f"limited to {len(only)} converted posts")
-    api_id = int(input("API id: ").strip())
-    api_hash = getpass.getpass("API hash (hidden): ").strip()
+    api_id, api_hash = creds()
     with TelegramClient("jomlocum_admin", api_id, api_hash) as client:
         group = client.get_entity(GROUP)
         found: dict[int, list[int]] = {}

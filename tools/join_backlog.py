@@ -42,9 +42,18 @@ def call(client, req):
         try: return client(req)
         except FloodWaitError as e: print(f"Telegram asks to wait {e.seconds}s…"); time.sleep(e.seconds + 1)
 
+def creds() -> tuple[int, str]:
+    """API id/hash from env (set TG_API_ID / TG_API_HASH in this cmd window) or typed. Hidden prompts break Ctrl+V on Windows."""
+    import os
+    api_id = (os.environ.get("TG_API_ID") or input("API id: ")).strip()
+    api_hash = re.sub(r"[^0-9a-fA-F]", "", os.environ.get("TG_API_HASH") or input("API hash: ")).lower()
+    if not api_id.isdigit() or len(api_hash) != 32:
+        sys.exit(f"API id must be digits and hash 32 hex chars (got {len(api_hash)}). Copy them again from my.telegram.org.")
+    return int(api_id), api_hash
+
 def main() -> None:
     apply = "--apply" in sys.argv
-    api_id = int(input("API id: ").strip()); api_hash = getpass.getpass("API hash (hidden): ").strip()
+    api_id, api_hash = creds()
     with TelegramClient("jomlocum_admin", api_id, api_hash) as client:
         group = client.get_entity(GROUP)
         pending, off_date, off_user = [], None, InputUserEmpty()
