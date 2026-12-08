@@ -201,5 +201,9 @@ Deno.test({ name: "admin watch: >15 min waits → one DM per item with action bu
   assert(btn.includes(`adm:jok:${jr.id}`) && btn.includes(`adm:pok:${pr.id}`));
   calls.length = 0;
   assertEquals((await adminWatch(ctx)).notified, 0, "deduped"); assertEquals(calls.length, 0);
+  await sql`delete from admin_watch`;
+  const blocked = (async () => new Response(JSON.stringify({ ok: false, error_code: 403, description: "bot can't initiate conversation with a user" }))) as typeof fetch;
+  assertEquals((await adminWatch({ ...ctx, tg: new Tg("1:T", blocked, 0) })).notified, 0);
+  assertEquals((await sql`select count(*)::int n from admin_watch`)[0].n, 0, "undelivered items are retried next tick");
   await sql`delete from admin_watch`; await sql`delete from bot_state`; await sql`delete from join_requests`; await sql`delete from promos`; await sql.end();
 });

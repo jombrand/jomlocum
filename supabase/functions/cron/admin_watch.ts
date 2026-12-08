@@ -47,10 +47,14 @@ export async function adminWatch(ctx: Ctx): Promise<{ notified: number }> {
   if (!items.length) return { notified: 0 };
   const seen = new Set((await ctx.sql`select kind || '|' || item k from admin_watch`).map((r) => r.k));   // small: pruned at 30 days
   const fresh = items.filter((i) => !seen.has(`${i.kind}|${i.item}`)).slice(0, 15);
+  let delivered = 0;
   for (const i of fresh) {
-    for (const a of ctx.env.TG_ADMIN_IDS) await ctx.tg.send(a, i.text, i.buttons ? { reply_markup: kb([i.buttons]) } : {});
+    let ok = false;
+    for (const a of ctx.env.TG_ADMIN_IDS) ok = (await ctx.tg.send(a, i.text, i.buttons ? { reply_markup: kb([i.buttons]) } : {})).ok || ok;
+    if (!ok) break;   // no admin reachable (never pressed Start on the bot) → keep everything for the next tick
+    delivered++;
     await ctx.sql`insert into admin_watch (kind, item) values (${i.kind}, ${i.item}) on conflict do nothing`;
   }
   await ctx.sql`delete from admin_watch where notified_at < now() - interval '30 days'`;
-  return { notified: fresh.length };
+  return { notified: delivered };
 }
