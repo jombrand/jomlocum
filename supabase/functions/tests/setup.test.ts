@@ -130,3 +130,27 @@ Contact Dr Lim 012-345 6789`;
   assertEquals(first, "2026-12-28", "past dates dropped from converted card");
   await sql`delete from backfill_cards`; await sql`delete from tg_topics`; await sql.end();
 });
+
+Deno.test({ name: "D-42 resume_stuck: one continue DM per stuck person; skips 'Not now' and closed listings", ignore: !DB, sanitizeResources: false, sanitizeOps: false }, async () => {
+  const { resumeStuck } = await import("../cron/resume_stuck.ts");
+  const sql = postgres(DB!, { prepare: false, max: 2, onnotice: () => {} });
+  await sql`delete from bot_state`;
+  await sql`insert into profiles (tg_user_id, tg_started_bot, display_name) values (990001, true, 'A'), (990002, true, 'B'), (990003, true, 'C') on conflict do nothing`;
+  const [{ id: pid }] = await sql`select id from profiles where tg_user_id = 990001`;
+  const [{ ref }] = await sql`insert into listings (kind, role_needed, poster_id, area, status, source) values ('locum_vacancy', 'dentist', ${pid}, 'Puchong', 'draft', 'telegram') returning ref`;
+  await sql`update listings set status = 'open', rate_amount_sen = 4000, rate_unit = 'hour', state_id = (select id from regions where level = 1 limit 1) where ref = ${ref}`;
+  const [{ id: pb }] = await sql`select id from profiles where tg_user_id = 990002`;
+  await sql`insert into consent_log (profile_id, purpose, granted, channel, notice_version, basis) values (${pb}, 'platform_use', false, 'telegram', 'v1', 'explicit')`;
+  await sql`insert into bot_state (tg_user_id, step, data, updated_at) values
+    (990001, 'need_phone', ${sql.json({ ref })}, now() - interval '2 hours'),
+    (990002, 'pending', ${sql.json({ payload: `apply_${ref}` })}, now() - interval '2 hours'),
+    (990003, 'pending', ${sql.json({ payload: "apply_V9999" })}, now() - interval '2 hours')`;
+  const calls: { method: string; body: any }[] = [];
+  const f = (async (url: string, init: RequestInit) => { calls.push({ method: String(url).split("/").pop()!, body: JSON.parse(String(init.body)) }); return new Response(JSON.stringify({ ok: true, result: { message_id: 1 } })); }) as typeof fetch;
+  const r = await resumeStuck({ sql, tg: new Tg("1:T", f, 0), env: { TG_BOT_USERNAME: "JomLocumBot" } } as any);
+  assertEquals(r.sent, 1);
+  assertEquals(calls[0].body.chat_id, 990001);
+  assert(calls[0].body.reply_markup.inline_keyboard[0][0].url.endsWith(`start=apply_${ref}`));
+  assertEquals((await sql`select count(*)::int n from bot_state where tg_user_id = 990001`)[0].n, 0, "stale step cleared");
+  await sql`delete from bot_state`; await sql.end();
+});
