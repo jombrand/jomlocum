@@ -39,7 +39,7 @@ def main() -> None:
         group = client.get_entity(GROUP)
         found: dict[int, list[int]] = {}
         for tid, label in TOPICS.items():
-            ids = [m.id for m in client.iter_messages(group, reply_to=tid, from_user=BOT_ID) if m.fwd_from is not None
+            ids = [m.id for m in client.iter_messages(group, reply_to=tid) if m.sender_id == BOT_ID and m.fwd_from is not None
                    and (only is None or (int(m.fwd_from.date.timestamp()), getattr(m.fwd_from.from_id, "user_id", 0)) in only)]
             found[tid] = ids
             print(f"{label:14} {len(ids):4} bot forwards")
