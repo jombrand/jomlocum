@@ -213,14 +213,17 @@ APC valid until: 31/12/2027`));
   await handleUpdate(ctx, groupMsg(sup, 14, "/event"));
   assert(!btns(lastTo(calls, ADMIN)).some((b) => b.callback_data?.startsWith("adm:pok:")), "command not queued for admin");
   calls.length = 0;
-  await handleUpdate(ctx, groupMsg(sup, 14, "📅 Composite Masterclass 2027\nDate: 20/1/2027\nTime: 9am - 5pm\nVenue: Hotel Bangi, Selangor\nFee: RM350"));
+  await handleUpdate(ctx, groupMsg(sup, 14, "EVENT\nTitle: Implant Day\nDate: next Saturday\nVenue: KL\nFee: Free"));
+  assert(!btns(lastTo(calls, ADMIN)).some((b) => b.callback_data?.startsWith("adm:pok:")), "free-text date not queued");
+  calls.length = 0;
+  await handleUpdate(ctx, groupMsg(sup, 14, "EVENT\nTitle: Composite Masterclass 2027\nDate: 20/1/2027\nTime: 9am - 5pm\nVenue: Hotel Bangi, Selangor\nFee: RM350"));
   const eok = btns(lastTo(calls, ADMIN)).find((b) => b.callback_data?.startsWith("adm:pok:"));
   assert(eok, "event queued for admin");
   await handleUpdate(ctx, { update_id: upd++, callback_query: { id: "p2", from: { id: ADMIN, is_bot: false, first_name: "A" }, data: eok!.callback_data,
     message: { message_id: 78, chat: { id: ADMIN, type: "private" }, text: "x" } } });
   const [gev] = await sql`select title, status, to_char(starts_at at time zone 'Asia/Kuala_Lumpur', 'YYYY-MM-DD HH24:MI') s, tg_message_id from events where title like 'Composite Masterclass%'`;
   assertEquals(gev?.status, "approved"); assertEquals(gev.s, "2027-01-20 09:00"); assert(gev.tg_message_id, "linked to the topic post (no duplicate card)");
-  assertEquals((await sql`select count(*)::int n from public_events where title like 'Composite Masterclass%'`)[0].n, 1, "visible to web app");
+  assertEquals((await sql`select count(*)::int n from public_events where title like 'Composite Masterclass%' and fee_sen = 35000 and venue like 'Hotel Bangi%'`)[0].n, 1, "visible to web app with fee + venue");
 
   // 10b. Dry run: join requests + group posts are logged only — zero Telegram calls
   calls.length = 0;

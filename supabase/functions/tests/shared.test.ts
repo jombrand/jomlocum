@@ -330,3 +330,12 @@ Deno.test("Tg: network error is retried, then returns ok:false without leaking t
   assertEquals(r.ok, false); assertEquals(n, 3);
   assert(warns.length === 3 && warns.every((m) => !m.includes("SECRET")), warns.join("|"));
 });
+
+Deno.test("events: fixed-format date only (DD/MM/YYYY), real + future dates, optional range and time", async () => {
+  const { parseEventPost } = await import("../bot/promo.ts");
+  const now = new Date("2026-12-08T04:00:00Z");
+  const ok = parseEventPost("Title: Endo Day\nDate: 19/12/2026 - 20/12/2026\nTime: 09:00 - 17:00\nVenue: Online (Zoom)\nFee: Free\nCPD points: 5\nHow to register: https://x.my/reg", now) as any;
+  assertEquals(ok.day, "2026-12-19"); assertEquals(ok.end.toISOString(), "2026-12-20T09:00:00.000Z"); assertEquals(ok.fee_sen, 0); assertEquals(ok.online, true); assertEquals(ok.cpd, "5"); assertEquals(ok.url, "https://x.my/reg");
+  for (const bad of ["Title: A\nDate: 19 Dec 2026", "Title: A\nDate: next Saturday", "Title: A\nDate: 31/02/2027", "Title: A\nDate: 1/12/2026", "Date: 19/12/2026", "Title: A\nTime: 9am"])
+    assert("error" in parseEventPost(bad, now), bad);
+});

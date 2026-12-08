@@ -125,8 +125,8 @@ How to order: (link, WhatsApp or contact)` },
 `EVENT
 Title: 
 Organiser: 
-Date: (e.g. 19/12/2026)
-Time: (e.g. 9am-5pm)
+Date: DD/MM/YYYY (e.g. 19/12/2026)
+Time: HH:MM - HH:MM (e.g. 09:00 - 17:00)
 Venue: (or Online)
 Fee: RM___ / Free
 CPD points: (if any)

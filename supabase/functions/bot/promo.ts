@@ -6,7 +6,7 @@ import { kb } from "../_shared/tg.ts";
 import { type Ctx, upsertTgProfile, scheduleDelete, audit } from "../_shared/service.ts";
 import { R_REPLY } from "../_shared/copy.ts";
 import { strike } from "./intake.ts";
-import { extractDates, extractTime } from "../_shared/extract.ts";
+import { extractTime, toSen } from "../_shared/extract.ts";
 
 // deno-lint-ignore no-explicit-any
 type Any = any;
@@ -15,6 +15,12 @@ const LABEL: Record<Topic, { what: string; icon: string; head: string; tag: stri
   promos: { what: "promo", icon: "🛍", head: "SUPPLIER PROMO", tag: "#promo", topic: "🛍 Suppliers New Catalog & Promos" },
   events: { what: "event", icon: "📅", head: "DENTAL EVENT", tag: "#event", topic: "📅 Dental Events" },
 };
+
+async function tell(ctx: Ctx, p: Any, msg: Any, text: string) {
+  if (p.tg_started_bot) return void await ctx.tg.send(Number(p.tg_user_id), text);
+  const r = await ctx.tg.send(ctx.env.TG_GROUP_ID, text, { message_thread_id: msg.message_thread_id });
+  if (r.ok && r.result) await scheduleDelete(ctx, ctx.env.TG_GROUP_ID, r.result.message_id, 180);
+}
 
 export async function onPromoMessage(ctx: Ctx, msg: Any, topic: Topic = "promos") {
   const L = LABEL[topic];
@@ -44,9 +50,15 @@ export async function onPromoMessage(ctx: Ctx, msg: Any, topic: Topic = "promos"
     const hint = topic === "events"
       ? `📅 To submit an event, post the full details here in ONE message: title, date, time, venue (or online), fee and how to register. Or DM me /event.`
       : `🛍 To submit a promo, post the full details here in ONE message (product/offer, validity, how to order), with a photo if you like.`;
-    if (p.tg_started_bot) await ctx.tg.send(Number(p.tg_user_id), hint);
-    else { const r = await ctx.tg.send(ctx.env.TG_GROUP_ID, hint, { message_thread_id: msg.message_thread_id }); if (r.ok && r.result) await scheduleDelete(ctx, ctx.env.TG_GROUP_ID, r.result.message_id, 120); }
+    await tell(ctx, p, msg, hint);
     return;
+  }
+  if (topic === "events") {   // owner 8 Dec: events need a fixed-format date — no free-text dates
+    const ev = parseEventPost(text);
+    if ("error" in ev) {
+      await tell(ctx, p, msg, `📅 Your event was not submitted: ${ev.error}\n\nUse this exact format, then post again:\n<code>Title: Composite Masterclass\nDate: 19/12/2026\nTime: 09:00 - 17:00\nVenue: Hotel X, Bangi (or Online)\nFee: RM350 (or Free)\nCPD points: 5\nHow to register: https://…</code>\n\nTwo-day event: <code>Date: 19/12/2026 - 20/12/2026</code>`);
+      return;
+    }
   }
   const [pr] = await ctx.sql`insert into promos (poster_id, text, photo_file_id, flags, topic) values (${p.id}, ${text.slice(0, 4096)}, ${photo}, ${flags}, ${topic}) returning id, ref`;
   const who = esc(p.display_name ?? msg.from.first_name ?? "member");
@@ -95,20 +107,58 @@ export async function decidePromo(ctx: Ctx, adminTgId: number, id: string, appro
   return `✅ ${pr.ref} approved and posted`;
 }
 
+type ParsedEvent = { title: string; start: Date; end: Date | null; day: string; time?: string; venue: string | null; online: boolean; fee_sen: number | null; cpd: string | null; url: string | null };
+
+/** Fixed format only: "Date: DD/MM/YYYY" (optionally "- DD/MM/YYYY"), "Time: HH:MM - HH:MM" optional. Title line required. */
+export function parseEventPost(text: string, now = new Date()): ParsedEvent | { error: string } {
+  const field = (k: string) => new RegExp(`^\\s*(?:${k})\\s*:\\s*(.+)$`, "im").exec(text)?.[1]?.trim() || null;
+  const title = field("title|tajuk");
+  if (!title) return { error: "missing <b>Title:</b> line." };
+  const rawDate = field("date|tarikh");
+  if (!rawDate) return { error: "missing <b>Date:</b> line." };
+  const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s*(?:-|–|to|hingga)\s*(\d{1,2})\/(\d{1,2})\/(\d{4}))?$/i.exec(rawDate);
+  if (!m) return { error: `date must be DD/MM/YYYY (you wrote "${esc(rawDate.slice(0, 40))}").` };
+  const mk = (d: string, mo: string, y: string) => { const u = new Date(Date.UTC(+y, +mo - 1, +d));
+    return u.getUTCFullYear() === +y && u.getUTCMonth() === +mo - 1 && u.getUTCDate() === +d ? u.toISOString().slice(0, 10) : null; };
+  const day = mk(m[1], m[2], m[3]); const lastDay = m[4] ? mk(m[4], m[5], m[6]) : null;
+  if (!day || (m[4] && !lastDay)) return { error: `"${esc(rawDate)}" is not a real date.` };
+  const today = new Date(now.getTime() + 8 * 3600e3).toISOString().slice(0, 10);
+  if (day < today) return { error: "the date has already passed." };
+  if (lastDay && lastDay < day) return { error: "the end date is before the start date." };
+  const rawTime = field("time|masa");
+  let start = "09:00", endT: string | undefined, time: string | undefined;
+  if (rawTime) {
+    const t = /^(\d{1,2})[:.](\d{2})\s*(?:-|–|to)\s*(\d{1,2})[:.](\d{2})$/.exec(rawTime) ?? /^(\d{1,2})[:.](\d{2})$/.exec(rawTime);
+    const tt = t ? null : extractTime(rawTime);   // tolerate "9am-5pm" for TIME only (date stays strict)
+    const hhmm = (h: string, mi: string) => `${h.padStart(2, "0")}:${mi}`;
+    if (t) { start = hhmm(t[1], t[2]); if (t[3]) endT = hhmm(t[3], t[4]); }
+    else if (tt?.start) { start = tt.start; endT = tt.end; }
+    else return { error: `time must be HH:MM - HH:MM (you wrote "${esc(rawTime.slice(0, 40))}").` };
+    time = endT ? `${start}-${endT}` : start;
+  }
+  const venue = field("venue|tempat");
+  const fee = field("fee|yuran");
+  const reg = field("how to register|register|pendaftaran");
+  return {
+    title: title.slice(0, 140), day, time,
+    start: new Date(`${day}T${start}:00+08:00`),
+    end: lastDay ? new Date(`${lastDay}T${endT ?? "17:00"}:00+08:00`) : endT && endT > start ? new Date(`${day}T${endT}:00+08:00`) : null,
+    venue: venue?.slice(0, 200) ?? null, online: /\b(online|webinar|zoom|google meet|teams|virtual)\b/i.test(venue ?? ""),
+    fee_sen: fee ? (/free|percuma/i.test(fee) ? 0 : (toSen(fee.replace(/^rm\s*/i, "")) ?? null)) : null,
+    cpd: field("cpd points|cpd")?.match(/\d+(?:\.\d+)?/)?.[0] ?? null,
+    url: reg?.match(/https?:\/\/\S+/)?.[0] ?? null,
+  };
+}
+
 // Approved 📅 group post → events row so it also shows on the web app Events page + pinned calendar.
 // The topic post already exists (tg_message_id set, card_synced_at set) so syncEvent never reposts it.
 export async function eventToWeb(ctx: Ctx, pr: Any, organiser: string, msgId: number | null, thread: number | null): Promise<string> {
   if (!pr.poster_id) return "⚠️ Not on the web app: poster account no longer exists.";
-  const text: string = pr.text ?? "";
-  const today = new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);   // MYT
-  const day = extractDates(text, new Date()).filter((d) => d >= today).sort()[0];
-  if (!day) return "⚠️ Not on the web app: no upcoming date found in the post. Ask the organiser to submit it with /event.";
-  const tm = extractTime(text);
-  const startsAt = new Date(`${day}T${tm.start ?? "09:00"}:00+08:00`);
-  const endsAt = tm.end && tm.end > (tm.start ?? "") ? new Date(`${day}T${tm.end}:00+08:00`) : null;
-  const title = (text.split("\n").map((l) => l.replace(/<[^>]+>/g, "").replace(/^[^\p{L}\p{N}]+/u, "").trim()).find((l) => l.length >= 4) ?? "Dental event").slice(0, 140);
-  const online = /\b(online|webinar|zoom|google meet|ms teams|virtual)\b/i.test(text);
-  const [e] = await ctx.sql`insert into events (title, organiser_name, submitted_by, starts_at, ends_at, is_online, description, status, tg_message_id, tg_thread_id, card_synced_at)
-      values (${title}, ${organiser.slice(0, 140)}, ${pr.poster_id}, ${startsAt}, ${endsAt}, ${online}, ${text.slice(0, 800)}, 'approved', ${msgId}, ${thread}, now()) returning ref`;
-  return `🌐 Also on the web app as ${e.ref} · ${day}${tm.start ? " " + tm.start : ""}. Wrong? /event lets the organiser resubmit.`;
+  const ev = parseEventPost(pr.text ?? "");
+  if ("error" in ev) return `⚠️ Not on the web app: ${ev.error}`;
+  organiser = /^\s*organi[sz]er\s*:\s*(.+)$/im.exec(pr.text ?? "")?.[1]?.trim() || organiser;
+  const [e] = await ctx.sql`insert into events (title, organiser_name, submitted_by, starts_at, ends_at, is_online, venue, url, fee_sen, cpd_points, description, status, tg_message_id, tg_thread_id, card_synced_at)
+      values (${ev.title}, ${organiser.slice(0, 140)}, ${pr.poster_id}, ${ev.start}, ${ev.end}, ${ev.online}, ${ev.venue}, ${ev.url}, ${ev.fee_sen}, ${ev.cpd},
+              ${String(pr.text ?? "").slice(0, 800)}, 'approved', ${msgId}, ${thread}, now()) returning ref`;
+  return `🌐 Also on the web app as ${e.ref} · ${ev.day}${ev.time ? " " + ev.time : ""}.`;
 }
