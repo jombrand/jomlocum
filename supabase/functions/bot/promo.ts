@@ -6,6 +6,7 @@ import { kb } from "../_shared/tg.ts";
 import { type Ctx, upsertTgProfile, scheduleDelete, audit } from "../_shared/service.ts";
 import { R_REPLY } from "../_shared/copy.ts";
 import { strike } from "./intake.ts";
+import { extractDates, extractTime } from "../_shared/extract.ts";
 
 // deno-lint-ignore no-explicit-any
 type Any = any;
@@ -38,6 +39,15 @@ export async function onPromoMessage(ctx: Ctx, msg: Any, topic: Topic = "promos"
     return;
   }
   if (!text.trim() && !photo) return;
+  // Commands (/event) and one-liners are not submissions: guide the member, don't queue junk for the admin.
+  if (text.trim().startsWith("/") || (!photo && text.trim().length < 25)) {
+    const hint = topic === "events"
+      ? `📅 To submit an event, post the full details here in ONE message: title, date, time, venue (or online), fee and how to register. Or DM me /event.`
+      : `🛍 To submit a promo, post the full details here in ONE message (product/offer, validity, how to order), with a photo if you like.`;
+    if (p.tg_started_bot) await ctx.tg.send(Number(p.tg_user_id), hint);
+    else { const r = await ctx.tg.send(ctx.env.TG_GROUP_ID, hint, { message_thread_id: msg.message_thread_id }); if (r.ok && r.result) await scheduleDelete(ctx, ctx.env.TG_GROUP_ID, r.result.message_id, 120); }
+    return;
+  }
   const [pr] = await ctx.sql`insert into promos (poster_id, text, photo_file_id, flags, topic) values (${p.id}, ${text.slice(0, 4096)}, ${photo}, ${flags}, ${topic}) returning id, ref`;
   const who = esc(p.display_name ?? msg.from.first_name ?? "member");
   for (const a of ctx.env.TG_ADMIN_IDS) {
@@ -78,5 +88,27 @@ export async function decidePromo(ctx: Ctx, adminTgId: number, id: string, appro
   }
   if (res?.ok) await ctx.sql`update promos set tg_message_id = ${res.result.message_id} where id = ${pr.id}`;
   if (p?.tg_started_bot) await ctx.tg.send(Number(p.tg_user_id), `✅ Your ${L.what} ${pr.ref} is live in ${L.topic}.`);
+  if (pr.topic === "events") {
+    const web = await eventToWeb(ctx, pr, org?.name ?? p?.display_name ?? "Organiser", res?.ok ? res.result.message_id : null, thread ?? null);
+    return `✅ ${pr.ref} approved and posted\n${web}`;
+  }
   return `✅ ${pr.ref} approved and posted`;
+}
+
+// Approved 📅 group post → events row so it also shows on the web app Events page + pinned calendar.
+// The topic post already exists (tg_message_id set, card_synced_at set) so syncEvent never reposts it.
+export async function eventToWeb(ctx: Ctx, pr: Any, organiser: string, msgId: number | null, thread: number | null): Promise<string> {
+  if (!pr.poster_id) return "⚠️ Not on the web app: poster account no longer exists.";
+  const text: string = pr.text ?? "";
+  const today = new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);   // MYT
+  const day = extractDates(text, new Date()).filter((d) => d >= today).sort()[0];
+  if (!day) return "⚠️ Not on the web app: no upcoming date found in the post. Ask the organiser to submit it with /event.";
+  const tm = extractTime(text);
+  const startsAt = new Date(`${day}T${tm.start ?? "09:00"}:00+08:00`);
+  const endsAt = tm.end && tm.end > (tm.start ?? "") ? new Date(`${day}T${tm.end}:00+08:00`) : null;
+  const title = (text.split("\n").map((l) => l.replace(/<[^>]+>/g, "").replace(/^[^\p{L}\p{N}]+/u, "").trim()).find((l) => l.length >= 4) ?? "Dental event").slice(0, 140);
+  const online = /\b(online|webinar|zoom|google meet|ms teams|virtual)\b/i.test(text);
+  const [e] = await ctx.sql`insert into events (title, organiser_name, submitted_by, starts_at, ends_at, is_online, description, status, tg_message_id, tg_thread_id, card_synced_at)
+      values (${title}, ${organiser.slice(0, 140)}, ${pr.poster_id}, ${startsAt}, ${endsAt}, ${online}, ${text.slice(0, 800)}, 'approved', ${msgId}, ${thread}, now()) returning ref`;
+  return `🌐 Also on the web app as ${e.ref} · ${day}${tm.start ? " " + tm.start : ""}. Wrong? /event lets the organiser resubmit.`;
 }
