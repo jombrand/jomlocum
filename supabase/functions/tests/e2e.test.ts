@@ -100,9 +100,13 @@ Contact: Dr Lim 012-345 6789`));
   // 4. Dentist applies (needs APC first) → poster not started bot yet → application stored
   calls.length = 0;
   await handleUpdate(ctx, cb(dr, `ap:${ref}`));
-  const apcQ = lastTo(calls, dr.id)!;
-  assert(apcQ.body.text.includes("APC valid") && btns(apcQ).some((b) => b.callback_data?.startsWith("apc:") && b.callback_data.endsWith(ref)), "one-tap APC buttons");
-  await handleUpdate(ctx, dm(dr, "31/12/2027"));
+  const apcQ = lastTo(calls, dr.id)!;   // D-48: "APC still active this year?" Yes/No
+  assert(apcQ.body.text.includes("APC still active") && btns(apcQ).some((b) => b.callback_data === `apc:y:2026:${ref}`) && btns(apcQ).some((b) => b.callback_data === `apc:n:2026:${ref}`), JSON.stringify(apcQ.body));
+  await handleUpdate(ctx, dm(dr, "maybe"));
+  assert(lastTo(calls, dr.id)!.body.text.includes("tap ✅ Yes or ❌ No"), "only yes/no accepted");
+  await handleUpdate(ctx, cb(dr, `apc:y:2026:${ref}`));
+  const [apcP] = await sql`select apc_expiry::text d from profiles where tg_user_id = ${dr.id}`;
+  assertEquals(apcP.d, "2026-12-31", "Yes = active to 31 Dec");
   assert(calls.some((c) => c.body.chat_id === dr.id && String(c.body.text).includes("notified them in the group")), "applicant told poster was nudged");
   const nudge = calls.find((c) => c.method === "sendMessage" && c.body.reply_parameters && String(c.body.text).includes(ref));
   assert(nudge, "poster nudged in group under the card");
@@ -467,5 +471,63 @@ Contact Dr Tan`;
   await handleUpdate(ctx, dm(doc, "012-777 8899"));
   const [ap] = await sql`select p.phone, (select count(*)::int from applications a where a.applicant_id = p.id) n from profiles p where tg_user_id = ${doc.id}`;
   assertEquals([ap.phone, ap.n], ["+60127778899", 1], "phone saved + applied");
+  await sql.end();
+});
+
+Deno.test({ name: "D-48: dentist APC Yes/No (No blocks, next-year job asks that year); DSA asked experience only, no checks", ignore: !DB, sanitizeResources: false, sanitizeOps: false }, async () => {
+  const sql = postgres(DB!, { prepare: false, max: 2, types: { bigint: postgres.BigInt }, transform: { undefined: null }, onnotice: () => {} });
+  const { tg, calls } = fakeTg();
+  const ctx: Ctx = { sql: sql as any, tg, env, now: () => new Date("2026-12-06T04:00:00Z") };
+  const [st] = await sql`select id from regions where slug = 'selangor' and level = 1`;
+  const [poster] = await sql`insert into profiles (tg_user_id, role, segment, display_name, phone) values (4801, 'clinic', 'clinic_provider', 'Klinik D48', '+60123000001') returning id`;
+  await sql`select fn_save_clinic(${poster.id}, 'Klinik Pergigian D48', '03-1111 2222', 'd48@klinik.my')`;
+  const mk = async (role: string, date: string) => {
+    const [l] = await sql`insert into listings (kind, role_needed, poster_id, clinic_name, state_id, rate_amount_sen, rate_unit, status, source)
+      values ('locum_vacancy', ${role}, ${poster.id}, 'Klinik Pergigian D48', ${st.id}, 5000, 'hour', 'draft', 'web') returning id, ref`;
+    await sql`insert into listing_slots (listing_id, slot_date, part) values (${l.id}, ${date}, 'full_day')`;
+    await sql`update listings set status = 'open', posted_at = now(), expires_at = now() + interval '30 days' where id = ${l.id}`;
+    return l.ref as string;
+  };
+  const vNow = await mk("dentist", "2026-12-20"), vNext = await mk("dentist", "2027-01-15"), vDsa = await mk("dsa", "2026-12-21");
+  const ob = async (id: number, role: string, seg: string) => {
+    await sql`insert into profiles (tg_user_id, role, segment, display_name, phone, onboarded_at, tg_started_bot) values (${id}, ${role}, ${seg}, 'M', '+6012300' || ${id}, now(), true)`;
+    await sql`insert into consent_log (profile_id, purpose, granted, notice_version, channel) select id, 'platform_use', true, 'v1', 'telegram' from profiles where tg_user_id = ${id}`;
+  };
+  const apps = async (id: number) => (await sql`select count(*)::int n from applications a join profiles p on p.id = a.applicant_id where p.tg_user_id = ${id}`)[0].n;
+
+  // dentist answers No → not applied, told why
+  const d1 = user(4802, "Dr No"); await ob(d1.id, "dentist", "gdp");
+  await handleUpdate(ctx, cb(d1, `ap:${vNow}`));
+  assert(lastTo(calls, d1.id)!.body.text.includes("APC still active this year (2026)"), "this-year wording");
+  await handleUpdate(ctx, cb(d1, `apc:n:2026:${vNow}`));
+  assert(lastTo(calls, d1.id)!.body.text.includes("need an active APC"), "No explained");
+  assertEquals(await apps(d1.id), 0);
+
+  // dentist Yes → applied; next-year job asks "for 2027"
+  const d2 = user(4803, "Dr Yes"); await ob(d2.id, "dentist", "gdp");
+  await handleUpdate(ctx, cb(d2, `ap:${vNow}`));
+  await handleUpdate(ctx, dm(d2, "ya"));
+  assertEquals(await apps(d2.id), 1, "typed 'ya' accepted");
+  await handleUpdate(ctx, cb(d2, `ap:${vNext}`));
+  const q27 = lastTo(calls, d2.id)!;
+  assert(q27.body.text.includes("for 2027") && btns(q27).some((b) => b.callback_data === `apc:y:2027:${vNext}`), q27.body.text);
+  await handleUpdate(ctx, cb(d2, `apc:y:2027:${vNext}`));
+  assertEquals(await apps(d2.id), 2);
+
+  // DSA: one question (experience), no APC / verification
+  const a1 = user(4804, "Siti"); await ob(a1.id, "dsa", "locum_dsa");
+  calls.length = 0;
+  await handleUpdate(ctx, cb(a1, `ap:${vDsa}`));
+  const xq = lastTo(calls, a1.id)!;
+  assert(xq.body.text.includes("experience as a DSA") && btns(xq).some((b) => b.callback_data === `dx:0:${vDsa}`), "DSA experience asked");
+  assert(!calls.some((c) => String(c.body.text).includes("APC")), "no APC for DSA");
+  await handleUpdate(ctx, cb(a1, `dx:3:${vDsa}`));
+  assertEquals(await apps(a1.id), 1, "DSA applied after experience");
+  const [px] = await sql`select years_experience y from profiles where tg_user_id = ${a1.id}`;
+  assertEquals(px.y, 3);
+  const a2 = user(4805, "New DSA"); await ob(a2.id, "dsa", "locum_dsa");
+  await handleUpdate(ctx, cb(a2, `ap:${vDsa}`));
+  await handleUpdate(ctx, dm(a2, "no"));
+  assertEquals(await apps(a2.id), 1, "new DSA (no experience) can apply");
   await sql.end();
 });

@@ -13,7 +13,7 @@ export async function resumeStuck(ctx: Ctx) {
   const bot = ctx.env.TG_BOT_USERNAME;
   for (const r of rows) {
     if (r.consent === false) continue;
-    const payload: string | undefined = r.step === "pending" ? r.data?.payload : (["need_phone", "apc"].includes(r.step) && r.data?.ref) ? `apply_${r.data.ref}` : undefined;
+    const payload: string | undefined = r.step === "pending" ? r.data?.payload : (["need_phone", "apc", "dsa_exp"].includes(r.step) && r.data?.ref) ? `apply_${r.data.ref}` : undefined;
     if (!payload) continue;
     const ref = /^(?:apply|fin|mg)_(\w+)$/.exec(payload)?.[1];
     if (ref) {

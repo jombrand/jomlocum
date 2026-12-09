@@ -168,15 +168,15 @@ async function onPrivate(ctx: Ctx, msg: Any) {
     if (st.data.ref) return await startApply(ctx, { ...p, phone: ph }, st.data.ref);
     return;
   }
-  if (st?.step === "apc") {
-    const iso = parseApc(text);
-    if (!iso) return void await ctx.tg.send(tgId, "Please type the APC expiry date like 31/12/2026, or tap a button above.");
-    if (isNaN(Date.parse(iso))) return void await ctx.tg.send(tgId, "That date is not valid. Example: 31/12/2026.");
-    await ctx.sql`update profiles set apc_expiry = ${iso} where id = ${p.id}`;
-    await clearStep(ctx, tgId);
-    await ctx.tg.send(tgId, "Saved. Add your APC number and document in the app to get the ✅ verified badge.");
-    if (st.data.ref) return await startApply(ctx, { ...p, apc_expiry: new Date(iso) }, st.data.ref);
-    return;
+  if (st?.step === "apc") {   // D-48: "APC still active this year? (Yes/No)" — typed answer also accepted
+    const yes = /^(y|ya|yes|yup|ok|active|aktif)\b/i.test(text.trim()), no = /^(n|no|tidak|tak|not)\b/i.test(text.trim());
+    if (!yes && !no) return void await ctx.tg.send(tgId, "Please tap ✅ Yes or ❌ No above.");
+    return await onApcAnswer(ctx, p, yes, Number(st.data.y) || myYear(), st.data.ref);
+  }
+  if (st?.step === "dsa_exp") {   // D-48: DSA experience — any number of years, or "no"
+    const n = /^(n|no|tidak|tak|none|new|baru)\b/i.test(text.trim()) ? 0 : Number((/\d{1,2}/.exec(text) ?? [])[0]);
+    if (!Number.isFinite(n) || n > 60) return void await ctx.tg.send(tgId, "Tap a button above, or type the number of years (e.g. 3).");
+    return await onDsaExp(ctx, p, n, st.data.ref);
   }
   if (st?.step === "post" || (text.length > 40 && /locum|dsa|dentist|hiring|klinik|clinic/i.test(text))) {
     await clearStep(ctx, tgId);
@@ -390,11 +390,23 @@ async function startApply(ctx: Ctx, p: Profile, ref: string) {
   if (!(await requireOnboarded(ctx, p))) { await setStep(ctx, tgId, "pending", { payload: `apply_${ref}` }); return; }
   const l = await cardRow(ctx, ref);
   if (!l || l.status !== "open") return void await ctx.tg.send(tgId, "This listing is no longer open. 🔎 Find Jobs shows what's open now.");
-  if (l.role_needed === "dentist" && p.role === "dentist" && !p.apc_expiry && l.kind !== "available") {
-    await setStep(ctx, tgId, "apc", { ref });
-    const y = new Date().getUTCFullYear();   // Malaysian APCs run per calendar year → expire 31 Dec
-    return void await ctx.tg.send(tgId, "Before applying: until when is your APC valid? Tap one, or type the date (e.g. 31/12/2026).",
-      { reply_markup: kb([[{ text: `📅 31 Dec ${y}`, data: `apc:${y}-12-31:${ref}` }, { text: `📅 31 Dec ${y + 1}`, data: `apc:${y + 1}-12-31:${ref}` }]]) });
+  // D-48: dentists answer one Yes/No: APC active for the year of the job (Malaysian APCs run per calendar year → 31 Dec)
+  if (l.role_needed === "dentist" && p.role === "dentist" && l.kind !== "available") {
+    const need = l.slots.map((x) => x.date).sort().pop() ?? new Date(Date.now() + 8 * 3600_000).toISOString().slice(0, 10);
+    const have = p.apc_expiry ? new Date(p.apc_expiry as unknown as string).toISOString().slice(0, 10) : "";
+    if (have < need) {
+      const y = Number(need.slice(0, 4));
+      await setStep(ctx, tgId, "apc", { ref, y });
+      return void await ctx.tg.send(tgId, `🪪 <b>APC still active ${y === myYear() ? `this year (${y})` : `for ${y}`}?</b>`,
+        { reply_markup: kb([[{ text: "✅ Yes", data: `apc:y:${y}:${ref}` }, { text: "❌ No", data: `apc:n:${y}:${ref}` }]]) });
+    }
+  }
+  // D-48: DSA — no checks, just experience (asked once)
+  if (l.role_needed === "dsa" && l.kind !== "available" && p.years_experience == null) {
+    await setStep(ctx, tgId, "dsa_exp", { ref });
+    return void await ctx.tg.send(tgId, "🧑‍⚕️ <b>Do you have experience as a DSA before?</b>",
+      { reply_markup: kb([[{ text: "❌ No, new", data: `dx:0:${ref}` }, { text: "1 yr", data: `dx:1:${ref}` }, { text: "2 yrs", data: `dx:2:${ref}` }],
+        [{ text: "3–5 yrs", data: `dx:3:${ref}` }, { text: "6–10 yrs", data: `dx:6:${ref}` }, { text: "10+ yrs", data: `dx:10:${ref}` }]]) });
   }
   if (!p.phone) {   // D-45: phone is required to apply
     await setStep(ctx, tgId, "need_phone", { ref });
@@ -415,6 +427,26 @@ async function startApply(ctx: Ctx, p: Profile, ref: string) {
   } catch (e) {
     await ctx.tg.send(tgId, esc(friendly(e)));
   }
+}
+
+const myYear = () => new Date(Date.now() + 8 * 3600_000).getUTCFullYear();   // MYT
+
+async function onApcAnswer(ctx: Ctx, p: Profile, yes: boolean, year: number, ref?: string) {
+  const tgId = Number(p.tg_user_id);
+  await clearStep(ctx, tgId);
+  if (!yes) return void await ctx.tg.send(tgId, "Dentist locums need an active APC (Dental Act 2018). Once it's renewed, tap Apply again. Meanwhile you can still browse jobs and keep 🔔 Job Alerts on.", { reply_markup: MENU(ctx.env) });
+  const iso = `${year}-12-31`;   // self-declared, per calendar year
+  await ctx.sql`update profiles set apc_expiry = ${iso} where id = ${p.id}`;
+  await audit(ctx, String(tgId), "apc_yes", "profile", p.id, { year });
+  if (ref) return await startApply(ctx, { ...p, apc_expiry: new Date(iso) }, ref);
+}
+
+async function onDsaExp(ctx: Ctx, p: Profile, years: number, ref?: string) {
+  const tgId = Number(p.tg_user_id);
+  await clearStep(ctx, tgId);
+  await ctx.sql`update profiles set years_experience = ${years} where id = ${p.id}`;
+  await ctx.sql`update profile_roles set years_experience = ${years} where profile_id = ${p.id} and role = 'dsa'`;
+  if (ref) return await startApply(ctx, { ...p, years_experience: years }, ref);
 }
 
 // ───────── post ─────────
@@ -650,11 +682,14 @@ async function onCallback(ctx: Ctx, cq: Any) {
       catch (e) { await ctx.tg.send(chat, esc(friendly(e))); }
       return;
     case "my": return await manageListing(ctx, p, parts[1]);
-    case "apc": {   // one-tap APC expiry, then continue the application
-      await ctx.sql`update profiles set apc_expiry = ${parts[1]} where id = ${p.id}`;
-      await clearStep(ctx, chat);
-      await ctx.tg.edit(chat, cq.message.message_id, `APC valid until → ${parts[1].split("-").reverse().join("/")}`);
-      return await startApply(ctx, { ...p, apc_expiry: new Date(parts[1]) }, parts[2]);
+    case "apc": {   // D-48 Yes/No (old buttons apc:YYYY-12-31:ref still work)
+      if (/^\d{4}-\d{2}-\d{2}$/.test(parts[1])) { await ctx.tg.edit(chat, cq.message.message_id, "🪪 APC active ✓"); return await onApcAnswer(ctx, p, true, Number(parts[1].slice(0, 4)), parts[2]); }
+      await ctx.tg.edit(chat, cq.message.message_id, `🪪 APC active for ${parts[2]} → ${parts[1] === "y" ? "Yes" : "No"}`);
+      return await onApcAnswer(ctx, p, parts[1] === "y", Number(parts[2]), parts[3]);
+    }
+    case "dx": {
+      await ctx.tg.edit(chat, cq.message.message_id, `🧑‍⚕️ DSA experience → ${parts[1] === "0" ? "None yet" : `${parts[1]}${parts[1] === "10" ? "+" : ""} yr${parts[1] === "1" ? "" : "s"}`}`);
+      return await onDsaExp(ctx, p, Number(parts[1]), parts[2]);
     }
     case "cv":
       if (parts[1] === "skip") { await clearStep(ctx, chat); await ctx.tg.send(chat, "No problem. You can add a CV any time with /cv.", { reply_markup: MENU(ctx.env) }); return void await askOptIns(ctx, p); }

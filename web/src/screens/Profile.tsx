@@ -60,7 +60,14 @@ export default function Profile({ s }: { s: Session }) {
 
       <div className="grid2">
         <Field label="Name shown to others" hint='e.g. "Dr Aisyah"'><input required maxLength={60} value={f.display_name} onChange={(e) => set({ display_name: e.target.value })} /></Field>
-        {has("dentist") && <Field label="APC valid until" hint="Required to apply for dentist locums (Dental Act 2018)."><input type="date" value={f.apc_expiry} onChange={(e) => set({ apc_expiry: e.target.value })} /></Field>}
+        {has("dentist") && (() => {   // D-48: Yes/No, self-declared; Yes = active to 31 Dec this year (kept if already later)
+          const y = new Date().getFullYear(); const on = !!f.apc_expiry && f.apc_expiry >= `${y}-01-01`;
+          return <Field label={`APC still active this year (${y})?`} hint="Needed to apply for dentist locums (Dental Act 2018). Self-declared.">
+            <div className="row chips">
+              <label className="check"><input type="radio" name="apc" checked={on} onChange={() => set({ apc_expiry: on ? f.apc_expiry : `${y}-12-31` })} /> Yes</label>
+              <label className="check"><input type="radio" name="apc" checked={!on} onChange={() => set({ apc_expiry: "" })} /> No</label>
+            </div></Field>;
+        })()}
       </div>
       {has("dentist") && <Field label="Specialty (optional)"><input value={f.specialty} onChange={(e) => set({ specialty: e.target.value })} /></Field>}
       {orgRole && <fieldset><legend>{orgRole === "clinic" ? "Clinic" : "Company"}</legend>
