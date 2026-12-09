@@ -19,5 +19,6 @@ $PSQL -q -v ON_ERROR_STOP=1 -d $DB -f supabase/migrations/0013_mdc_self_declared
 $PSQL -q -v ON_ERROR_STOP=1 -d $DB -f supabase/migrations/0014_post_roles_phone.sql
 $PSQL -q -v ON_ERROR_STOP=1 -d $DB -f supabase/migrations/0015_clinic_details.sql
 $PSQL -q -v ON_ERROR_STOP=1 -d $DB -f supabase/migrations/0016_listing_dates.sql
+$PSQL -q -v ON_ERROR_STOP=1 -d $DB -f supabase/migrations/0017_locum_dates.sql
 $PSQL -q -v ON_ERROR_STOP=1 -d $DB -f supabase/seed/seed.sql
 $PSQL -q -v ON_ERROR_STOP=1 -d $DB -f supabase/tests/rules.sql

@@ -124,6 +124,7 @@ begin
   for i in 1..6 loop
     insert into listings(kind,role_needed,poster_id,clinic_name,state_id,rate_amount_sen,rate_unit,source)
       values ('locum_vacancy','dentist',clinic,'Klinik A',sel,5000,'hour','web') returning * into v;
+    insert into listing_slots(listing_id,slot_date,part) values (v.id, current_date + 3 + i, 'full_day');   -- D-50: locums need a date
     perform fn_publish_listing(v.id);
   end loop;
   select count(*) filter (where status='queued'), count(*) filter (where status='skipped') into n, ss
@@ -186,6 +187,14 @@ begin
   perform pg_temp.expect_error(format($q$insert into applications(listing_id,applicant_id,slot_date) values (%L,%L,current_date + 5)$q$, v.id, gdp), 'duplicate key');
   insert into applications(listing_id,applicant_id,slot_date) values (v.id, gdp, current_date + 9);
   perform pg_temp.expect_error(format($q$insert into applications(listing_id,applicant_id,slot_date) values (%L,%L,current_date + 7)$q$, v.id, gdp), 'not part of this listing');
+
+  -- T21 D-50: locum needs a date to publish; hiring may have none
+  insert into listings(kind,role_needed,poster_id,clinic_name,state_id,rate_amount_sen,rate_unit,source)
+    values ('locum_vacancy','dsa',cl2,'Klinik B',sel,1500,'hour','web') returning * into v;
+  perform pg_temp.expect_error(format($q$select fn_publish_listing(%L)$q$, v.id), 'date(s) for this locum');
+  insert into listings(kind,role_needed,poster_id,clinic_name,state_id,rate_amount_sen,rate_unit,source)
+    values ('permanent','dsa',cl2,'Klinik B',sel,250000,'month','web') returning * into v;
+  perform fn_publish_listing(v.id);
 
   raise notice 'ALL SQL RULE TESTS PASSED (19)';
 end $$;

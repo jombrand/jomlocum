@@ -175,7 +175,12 @@ export async function applyFix(ctx: Ctx, p: Profile, ref: string, field: string,
   if (!l || l.poster_id !== p.id) return "This draft is no longer available.";
   const now = ctx.now?.() ?? new Date();
   if (field === "role") await ctx.sql`update listings set role_needed = ${value}::role_needed where id = ${l.id}`;
-  else if (field === "kind") await ctx.sql`update listings set kind = ${value}::listing_kind where id = ${l.id}`;
+  else if (field === "kind") {
+    await ctx.sql`update listings set kind = ${value}::listing_kind where id = ${l.id}`;
+    // D-50: a locum needs date(s); hiring may have none
+    if (value === "locum_vacancy") await ctx.sql`update listings set missing_fields = array_append(missing_fields, 'date')
+        where id = ${l.id} and not ('date' = any(missing_fields)) and not exists (select 1 from listing_slots where listing_id = ${l.id})`;
+  }
   else if (field === "state") await ctx.sql`update listings set state_id = ${Number(value)} where id = ${l.id}`;
   else if (field === "clinic") await ctx.sql`update listings set clinic_name = ${value.slice(0, 60)} where id = ${l.id}`;
   else if (field === "rate") {
