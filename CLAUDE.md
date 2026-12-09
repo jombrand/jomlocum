@@ -3,6 +3,8 @@
 Malaysian dental-only locum marketplace + verified industry database. Telegram supergroup **@malaysiadental** (forum topics) + bot + **JomLocum** web app / Telegram Mini App act as ONE product with ONE identity (Telegram user). Owner: Simple Complex Ventures (SCV). Solo operator: Ame.
 Context + decisions: `docs/DECISIONS.md` (supersedes `docs/HANDOVER-v1.md` where they differ). Card/posting format: `docs/posting-rules.md`. Ops: `docs/RUNBOOK.md`.
 
+**New session? Read `docs/SESSION-HANDOVER.md` first** (live state, open items, `scripts/ops.sh` helpers).
+
 ## Output style (owner preference)
 - Caveman mode: no greetings, no filler. Headers, bullets, tables, code.
 - Name the hat per section (PM / Lead Dev / DB Architect / Moderator / UI/UX / Compliance / Growth).
