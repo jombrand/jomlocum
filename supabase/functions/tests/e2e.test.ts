@@ -8,6 +8,8 @@ import type { Env } from "../_shared/env.ts";
 import { handleUpdate } from "../bot/handler.ts";
 import { handleApi } from "../api/handler.ts";
 import { runTick, announceOnboard } from "../cron/handler.ts";
+import { runWeekly } from "../cron/weekly.ts";
+import { adminWatch } from "../cron/admin_watch.ts";
 import { buildInitData } from "../_shared/auth.ts";
 
 const DB = Deno.env.get("TEST_DB_URL");
@@ -547,5 +549,75 @@ Deno.test({ name: "D-48: dentist APC Yes/No (No blocks, next-year job asks that 
   await handleUpdate(ctx, cb(a2, `ap:${vDsa}`));
   await handleUpdate(ctx, dm(a2, "no"));
   assertEquals(await apps(a2.id), 1, "new DSA (no experience) can apply");
+  await sql.end();
+});
+
+Deno.test({ name: "D-52: locum fill check + survey, group nudge, weekly digest/stats preview, no 'stuck' admin DMs", ignore: !DB, sanitizeResources: false, sanitizeOps: false }, async () => {
+  const sql = postgres(DB!, { prepare: false, max: 2, types: { bigint: postgres.BigInt }, transform: { undefined: null }, onnotice: () => {} });
+  const { tg, calls } = fakeTg();
+  const ctx: Ctx = { sql: sql as any, tg, env, now: () => new Date("2026-12-09T04:00:00Z") };   // 12:00 MYT
+  const [st] = await sql`select id from regions where slug = 'selangor' and level = 1`;
+  const [poster] = await sql`insert into profiles (tg_user_id, role, segment, display_name, phone, tg_started_bot) values (5201, 'clinic', 'clinic_provider', 'Klinik D52', '+60123000052', true) returning id`;
+  await sql`select fn_save_clinic(${poster.id}, 'Klinik Pergigian D52', '03-5252 5252', 'd52@klinik.my')`;
+  const mk = async (offsetDays: number, status: string) => {
+    const [l] = await sql`insert into listings (kind, role_needed, poster_id, clinic_name, state_id, rate_amount_sen, rate_unit, status, source)
+      values ('locum_vacancy', 'dentist', ${poster.id}, 'Klinik Pergigian D52', ${st.id}, 5000, 'hour', 'draft', 'web') returning id, ref`;
+    await sql`insert into listing_slots (listing_id, slot_date, part) values (${l.id}, (now() at time zone 'Asia/Kuala_Lumpur')::date + ${offsetDays}::int, 'full_day')`;
+    await sql`update listings set status = ${status}, posted_at = now() - interval '3 days', expires_at = now() + interval '30 days' where id = ${l.id}`;
+    return l.ref as string;
+  };
+  const soon = await mk(1, "open"), passed = await mk(-3, "expired"), far = await mk(10, "open");
+  const pu = user(5201, "Clinic");
+
+  const r1 = await runTick(ctx);
+  assert((r1 as any).fill.checks >= 1 && (r1 as any).fill.surveys >= 1, JSON.stringify((r1 as any).fill));
+  const toPoster = calls.filter((c) => c.method === "sendMessage" && c.body.chat_id === 5201).map((c) => c);
+  assert(toPoster.some((c) => btns(c).some((b) => b.callback_data === `fc:o:${soon}`)), "open locum with date in 2 days gets 'found a locum?'");
+  assert(toPoster.some((c) => btns(c).some((b) => b.callback_data === `fs:j:${passed}`)), "passed locum gets survey");
+  assert(!toPoster.some((c) => String(c.body.text).includes(far)), "far-off locum not asked yet");
+  calls.length = 0;
+  await runTick(ctx);
+  assert(!calls.some((c) => c.body.chat_id === 5201 && /Quick check|have passed/.test(String(c.body.text))), "asked once only");
+
+  await handleUpdate(ctx, cb(pu, `fc:o:${soon}`));
+  const [s1] = await sql`select status, fill_source from listings where ref = ${soon}`;
+  assertEquals([s1.status, s1.fill_source], ["filled", "outside"]);
+  await handleUpdate(ctx, dm(pu, "More DSAs in Klang please"));
+  const [n1] = await sql`select fill_note from listings where ref = ${soon}`;
+  assertEquals(n1.fill_note, "More DSAs in Klang please");
+  await handleUpdate(ctx, cb(pu, `fs:j:${passed}`));
+  const [s2] = await sql`select fill_source from listings where ref = ${passed}`;
+  assertEquals(s2.fill_source, "jomlocum");
+  await handleUpdate(ctx, cb(user(5299, "Stranger"), `fc:j:${far}`));
+  const [s3] = await sql`select status, fill_source from listings where ref = ${far}`;
+  assertEquals([s3.status, s3.fill_source], ["open", null], "only the poster can answer");
+
+  // nudge: never-started member writes in a bot-only topic → one temp reply with ob_nudge, max once / 24 h
+  calls.length = 0;
+  const stranger = user(5202, "Newbie");
+  await handleUpdate(ctx, groupMsg(stranger, 77777, "hello can I post here?"));
+  const nudge = calls.find((c) => c.method === "sendMessage" && c.body.chat_id === GROUP);
+  assert(nudge && btns(nudge).some((b) => b.url?.includes("start=ob_nudge")) && nudge.body.message_thread_id === 77777, JSON.stringify(calls.map((c) => c.method)));
+  const [cl] = await sql`select 1 from tg_cleanup where message_id = ${nudge!.body ? 0 : 0} or chat_id = ${GROUP} limit 1`;
+  assert(cl, "nudge scheduled for deletion");
+  calls.length = 0;
+  await handleUpdate(ctx, groupMsg(stranger, 77777, "hello again"));
+  assert(!calls.some((c) => c.method === "sendMessage" && c.body.chat_id === GROUP), "no second nudge within 24 h");
+
+  // admin watch: stuck member no longer DMs admins
+  await sql`insert into bot_state (tg_user_id, step, data, updated_at) values (5201, 'details', '{}', now() - interval '1 hour')
+            on conflict (tg_user_id) do update set step = 'details', updated_at = now() - interval '1 hour'`;
+  calls.length = 0;
+  await adminWatch(ctx);
+  assert(!calls.some((c) => c.body.chat_id === ADMIN && /stuck|not finished/i.test(String(c.body.text))), "no stuck/draft admin DMs");
+
+  // weekly preview: digest + stats to admins only
+  calls.length = 0;
+  const w = await runWeekly(ctx, true);
+  assertEquals((w as any).digest, "preview");
+  assert(!calls.some((c) => c.method === "sendMessage" && c.body.chat_id === GROUP), "preview never posts in group");
+  const adminTexts = calls.filter((c) => c.body.chat_id === ADMIN).map((c) => String(c.body.text));
+  assert(adminTexts.some((t) => t.includes("JomLocum this week") && t.includes("locum date")), adminTexts.join("\n---\n"));
+  assert(adminTexts.some((t) => t.includes("Weekly stats") && t.includes("More DSAs in Klang please")), "stats include survey notes");
   await sql.end();
 });

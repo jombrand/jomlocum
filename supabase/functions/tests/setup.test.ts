@@ -200,10 +200,10 @@ Deno.test({ name: "admin watch: >15 min waits → one DM per item with action bu
   const calls: { method: string; body: any }[] = [];
   const f = (async (url: string, init: RequestInit) => { calls.push({ method: String(url).split("/").pop()!, body: JSON.parse(String(init.body)) }); return new Response(JSON.stringify({ ok: true, result: { message_id: 1 } })); }) as typeof fetch;
   const ctx = { sql, tg: new Tg("1:T", f, 0), env: { TG_ADMIN_IDS: [111, 222] } } as any;
-  assertEquals((await adminWatch(ctx)).notified, 3);
-  assertEquals(calls.length, 6, "3 items × 2 admins");
+  assertEquals((await adminWatch(ctx)).notified, 2);
+  assertEquals(calls.length, 4, "2 items × 2 admins (D-52: stuck members no longer DM admins)");
   const t = calls.map((c) => c.body.text).join("\n");
-  assert(t.includes("Join request held") && t.includes("Bur sale") && t.includes("stopped at phone") && t.includes("Stuck &lt;Sam&gt;"));
+  assert(t.includes("Join request held") && t.includes("Bur sale") && !t.includes("Stuck"));
   assert(!t.includes("Fresh"), "under 15 min not reported");
   const btn = calls.flatMap((c) => c.body.reply_markup?.inline_keyboard?.[0] ?? []).map((b: any) => b.callback_data);
   assert(btn.includes(`adm:jok:${jr.id}`) && btn.includes(`adm:pok:${pr.id}`));

@@ -211,7 +211,19 @@ export async function guardGroupMessage(ctx: Ctx, msg: Msg) {
   if (code) await strike(ctx, p, code);
   if (p.tg_started_bot) {
     await ctx.tg.send(Number(p.tg_user_id), code ? R_REPLY[code] : "Please post locum jobs in ✍️ Post Locum Job Listings, hiring ads in 💼 Post Hiring Ads, your availability in 🙋 Available to Work, or send them to me here. Other topics are bot-only so members can browse easily.");
-  }
+  } else if (!code) await nudgeInGroup(ctx, msg);
+}
+
+/** D-52: member who never opened the bot wrote in a bot-only topic → short reply in the same topic, deleted after 2 min. Max 1 per member per 24 h. */
+async function nudgeInGroup(ctx: Ctx, msg: Msg) {
+  const [ok] = await ctx.sql`insert into group_nudges (tg_user_id) values (${msg.from.id})
+      on conflict (tg_user_id) do update set nudged_at = now() where group_nudges.nudged_at < now() - interval '24 hours' returning 1`;
+  if (!ok) return;
+  const name = esc(String(msg.from.first_name ?? "there").slice(0, 40));
+  const r = await ctx.tg.send(ctx.env.TG_GROUP_ID, `👋 <a href="tg://user?id=${msg.from.id}">${name}</a>, this topic is read-only, so your message was removed. To post a job or get locum alerts by DM, start JomLocum (1 min):`, {
+    ...(msg.message_thread_id ? { message_thread_id: msg.message_thread_id } : {}),
+    reply_markup: kb([[{ text: "▶️ Start JomLocum", url: `https://t.me/${ctx.env.TG_BOT_USERNAME}?start=ob_nudge` }]]) });
+  if (r.ok && r.result) await scheduleDelete(ctx, ctx.env.TG_GROUP_ID, r.result.message_id, 120);
 }
 
 export { extract, missingFields, STATE_NAMES };

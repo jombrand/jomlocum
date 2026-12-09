@@ -9,6 +9,7 @@ import {
   setListingStatus, cardRow, listingLine, publishListing, syncCard, syncEvent, refreshCalendar, audit, applicantSummary,
   sendCv, CV_MIME, CV_MAX_BYTES, postBlock, addPostRole, normPhone,
 } from "../_shared/service.ts";
+import { onFillAnswer, saveFillNote } from "../_shared/fill.ts";
 import { handleIntake, askNextField, applyFix, guardGroupMessage, POST_ROLE_Q, POST_ROLE_KB } from "./intake.ts";
 import { onJoinRequest, onJoinCallback } from "./join.ts";
 import { onPromoMessage, decidePromo } from "./promo.ts";
@@ -105,6 +106,14 @@ async function onPrivate(ctx: Ctx, msg: Any) {
     const st0 = await getStep(ctx, tgId);
     if (st0?.step === "feedback" && !(text.startsWith("/") && text !== "/feedback")) return await onFeedbackMessage(ctx, p, msg);
     if (st0?.step === "fb_reply" && text && !text.startsWith("/") && ctx.env.TG_ADMIN_IDS.includes(tgId)) return await onAdminReply(ctx, tgId, st0.data.id, text);
+    if (st0?.step === "fill_why" && text && !text.startsWith("/")) {   // D-52 optional "what would have helped?" (valid 24 h)
+      const [fresh] = await ctx.sql`delete from bot_state where tg_user_id = ${tgId} and updated_at > now() - interval '24 hours' returning 1`;
+      if (fresh) {
+        await saveFillNote(ctx, p.id, st0.data.ref, text);
+        return void await ctx.tg.send(tgId, "🙏 Noted, thank you. Our team reads every answer.", { reply_markup: MENU(ctx.env) });
+      }
+      await clearStep(ctx, tgId);
+    }
   }
   if (msg.document) return await onCvUpload(ctx, p, msg.document);
   if (msg.photo && !text) return void await ctx.tg.send(tgId, CV_PHOTO);
@@ -681,6 +690,12 @@ async function onCallback(ctx: Ctx, cq: Any) {
       try { await setListingStatus(ctx, parts[2], p.id, parts[1] as "filled" | "cancelled"); await ctx.tg.send(chat, `${parts[2]} marked ${parts[1]}. The card in the group was updated.`); }
       catch (e) { await ctx.tg.send(chat, esc(friendly(e))); }
       return;
+    case "fc": case "fs": {   // D-52 fill check / survey
+      const r = await onFillAnswer(ctx, p.id, parts[0], parts[1], parts[2]);
+      await ctx.tg.edit(chat, cq.message.message_id, r.text);
+      if (r.askWhy) await setStep(ctx, chat, "fill_why", { ref: parts[2] });
+      return;
+    }
     case "my": return await manageListing(ctx, p, parts[1]);
     case "apc": {   // D-48 Yes/No (old buttons apc:YYYY-12-31:ref still work)
       if (/^\d{4}-\d{2}-\d{2}$/.test(parts[1])) { await ctx.tg.edit(chat, cq.message.message_id, "🪪 APC active ✓"); return await onApcAnswer(ctx, p, true, Number(parts[1].slice(0, 4)), parts[2]); }

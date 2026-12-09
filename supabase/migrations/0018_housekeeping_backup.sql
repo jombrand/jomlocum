@@ -5,7 +5,7 @@ begin
   delete from moderation_log where created_at < now() - interval '90 days'; get diagnostics m = row_count;   -- PDPA minimisation
   return jsonb_build_object('moderation_log', m);
 end $$;
-revoke execute on function fn_housekeeping() from public, anon, authenticated;
+revoke execute on function fn_housekeeping() from public;
 
 -- Supabase-only part (pg_cron / storage). Skipped when those schemas are absent (local tests).
 do $$ begin

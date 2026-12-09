@@ -2,12 +2,15 @@
 //  ?job=tick  (*/15 min): expire listings, sync dirty cards (F5), flush alerts, delete temp bot replies, review prompts, admin watch (>15 min waits)
 //  ?job=setup&phase=probe|bot|group: Telegram setup server-side (_shared/setup.ts)
 //  ?job=daily (17:00 UTC = 01:00 MYT): APC expiry downgrade, events calendar refresh, event card sync
+//  ?job=weekly (Mon 01:00 UTC = 09:00 MYT): jobs digest in group, stats DM to admins, resume stuck members (D-52); &preview=1 = admins only
 //  ?job=backup (1st of month 18:00 UTC): public tables → gzipped JSON in private bucket "backups" (D-51)
 import { expireJoins } from "../bot/members.ts";
 import { runBackfillMove } from "./backfill_move.ts";
 import { runBackfillCards } from "./backfill_cards.ts";
 import { resumeStuck } from "./resume_stuck.ts";
 import { runBackup } from "./backup.ts";
+import { runWeekly } from "./weekly.ts";
+import { sendFillChecks } from "../_shared/fill.ts";
 import { adminWatch } from "./admin_watch.ts";
 import { type Ctx, syncCard, flushAlerts, syncEvent, refreshCalendar } from "../_shared/service.ts";
 import { kb } from "../_shared/tg.ts";
@@ -67,7 +70,8 @@ export async function runTick(ctx: Ctx) {
     await ctx.sql`update applications set review_prompted_at = now() where id = ${a.id}`;
   }
   const { notified: admin_alerts } = await adminWatch(ctx);
-  return { expired, synced: dirty.length, alerts, cleaned: trash.length, review_prompts: due.length, joins_expired: joinsExpired, admin_alerts };
+  const fill = await sendFillChecks(ctx);
+  return { fill, expired, synced: dirty.length, alerts, cleaned: trash.length, review_prompts: due.length, joins_expired: joinsExpired, admin_alerts };
 }
 
 export async function runDaily(ctx: Ctx) {
@@ -84,6 +88,7 @@ export async function handleCron(ctx: Ctx, req: Request) {
   if (job === "selftest") return json(await runSelftest(ctx));
   if (job === "announce_onboard") { const q = new URL(req.url).searchParams; return json(await announceOnboard(ctx, q.get("confirm") === "yes", q.get("v") === "short" ? "short" : "full")); }
   if (job === "backup") return json(await runBackup(ctx));
+  if (job === "weekly") return json(await runWeekly(ctx, new URL(req.url).searchParams.get("preview") === "1"));
   if (job === "resume_stuck") return json(await resumeStuck(ctx));
   if (job === "backfill_cards") return json(await runBackfillCards(ctx));
   if (job === "backfill_move") return json(await runBackfillMove(ctx, 20, new URL(req.url).searchParams.get("deletes") !== "0"));

@@ -1,4 +1,4 @@
-// D-42 one-off: people who got stuck mid-flow before the friction fixes get ONE "continue" DM (they started the bot themselves).
+// D-42 (weekly since D-52, Mon 09:00 MYT): people who got stuck mid-flow before the friction fixes get ONE "continue" DM (they started the bot themselves).
 // Skips anyone who said "Not now" to the privacy notice, and listings that are no longer open. Clears their stale step.
 import type { Ctx } from "../_shared/service.ts";
 import { kb } from "../_shared/tg.ts";
@@ -20,7 +20,7 @@ export async function resumeStuck(ctx: Ctx) {
       const [l] = await ctx.sql`select status from listings where ref = ${ref}`;
       if (!l || (payload.startsWith("apply_") ? l.status !== "open" : !["draft", "open"].includes(l.status))) continue;
     }
-    const text = payload.startsWith("apply_") ? `👋 Your application for <b>${ref}</b> wasn't sent yet. Applying is quicker now (phone number optional). Tap to finish:`
+    const text = payload.startsWith("apply_") ? `👋 Your application for <b>${ref}</b> wasn't sent yet. It takes a minute. Tap to finish:`
       : payload.startsWith("fin_") ? `👋 Your post <b>${ref}</b> needs one more detail before it goes live. Tap to finish:`
       : "👋 You're one tap away from job alerts and one-tap applying. Tap to finish setting up:";
     const label = payload.startsWith("apply_") ? "✋ Finish applying" : payload.startsWith("fin_") ? "✍️ Finish my post" : "▶️ Continue";
