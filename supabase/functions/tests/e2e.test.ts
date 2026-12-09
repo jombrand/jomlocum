@@ -333,6 +333,24 @@ APC valid until: 31/12/2027`));
   const mine = await call("GET", "/me/listings", undefined, tok);
   const target = mine.body.find((l: any) => l.ref === posted.body.ref);
   assertEquals(target.applicants.length, 1);
+  // 12a. D-49: one multi-date submission → one listing (one Telegram card) → one web row per date; apply for one date
+  const dIn = (n: number) => new Date(Date.now() + n * 86400e3).toISOString().slice(0, 10);
+  await sql`update profiles set apc_expiry = ${dIn(400)} where tg_user_id = ${dr.id}`;
+  calls.length = 0;
+  const multi = await call("POST", "/listings", { kind: "locum_vacancy", role_needed: "dentist", clinic_name: "Klinik Senyum Multi",
+    state_id: kl.id, rate_rm: "50", rate_unit: "hour", slots: [{ date: dIn(12), part: "full_day" }, { date: dIn(10), part: "full_day" }] }, tok);
+  assertEquals(multi.status, 200, JSON.stringify(multi.body));
+  assertEquals(calls.filter((c) => c.method === "sendMessage" && String(c.body.text).includes(multi.body.ref) && c.body.chat_id === GROUP).length, 1, "one Telegram card");
+  const rowsM = (await call("GET", "/listings?role=dentist&sort=date&limit=50")).body.filter((r: any) => r.ref === multi.body.ref);
+  assertEquals(rowsM.map((r: any) => String(r.slot_date).slice(0, 10)), [dIn(10), dIn(12)], JSON.stringify(rowsM.map((r: any) => r.slot_date)));
+  assert(rowsM.every((r: any) => r.slots.length === 1 && r.slots[0].date === r.slot_date && r.slot_count === 2), JSON.stringify(rowsM[0]));
+  const apD = await call("POST", `/listings/${multi.body.ref}/apply`, { date: dIn(12) }, drAuth);
+  assertEquals(apD.status, 200, JSON.stringify(apD.body));
+  assert(calls.some((c) => c.body.chat_id === clinic.id && String(c.body.text).includes("only")), "poster told which date");
+  assertEquals((await call("POST", `/listings/${multi.body.ref}/apply`, { date: dIn(12) }, drAuth)).status, 400, "same date twice rejected");
+  assertEquals((await call("POST", `/listings/${multi.body.ref}/apply`, { date: dIn(10) }, drAuth)).status, 200, "other date ok");
+  const myAppsM = (await call("GET", "/me/applications", undefined, drAuth)).body.filter((x: any) => x.ref === multi.body.ref);
+  assertEquals(myAppsM.map((x: any) => x.slot_date).sort(), [dIn(10), dIn(12)]);
   assertEquals(target.applicants[0].phone, null, "phone hidden until accepted");
   const acc = await call("PATCH", `/applications/${target.applicants[0].id}`, { status: "accepted" }, tok);
   assertEquals(acc.status, 200);

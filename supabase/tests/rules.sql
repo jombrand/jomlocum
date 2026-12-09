@@ -16,7 +16,7 @@ do $$
 declare
   sel int; pet int; kl int;
   clinic uuid; gdp uuid; student uuid; dsa uuid; sup uuid; seeker uuid;
-  v listings; a listings; app uuid; n int; ss int; ss_p uuid;
+  v listings; a listings; app uuid; n int; ss int; ss_p uuid; cl2 uuid;
 begin
   select id into sel from regions where slug='selangor' and level=1;
   select id into pet from regions where slug='petaling';
@@ -171,6 +171,21 @@ begin
   assert (select mdc_reg_no from profiles where id = ss_p) = '12345';
   -- dentist + clinic owner may contact available locums (clinic capability via profile_roles)
   assert (fn_export_profile(ss_p)->'roles') is not null;
+
+  -- T20 D-49: multi-date listing → one web row per upcoming date; apply per date
+  insert into profiles(tg_user_id, role, segment, display_name, onboarded_at, phone) values (20, 'clinic', 'clinic_provider', 'Klinik B', now(), '+60120000020') returning id into cl2;
+  perform fn_save_clinic(cl2, 'Klinik Pergigian B', '03-2222 3333', 'b@klinik.my');
+  insert into listings(kind,role_needed,poster_id,clinic_name,state_id,rate_amount_sen,rate_unit,source)
+    values ('locum_vacancy','dentist',cl2,'Klinik A',sel,7000,'hour','web') returning * into v;
+  insert into listing_slots(listing_id,slot_date,part) values (v.id, current_date - 2, 'full_day'), (v.id, current_date + 9, 'full_day'), (v.id, current_date + 5, 'full_day');
+  perform fn_publish_listing(v.id);
+  assert (select count(*) from search_listing_dates(p_q => 'Klinik A', p_sort => 'date', p_limit => 50) where ref = v.ref) = 2, 'past date hidden, 2 upcoming rows';
+  assert (select array_agg(slot_date order by slot_date) from search_listing_dates(p_sort => 'date', p_limit => 50) where ref = v.ref) = array[current_date + 5, current_date + 9];
+  assert (select (slot->>'date')::date from search_listing_dates(p_sort => 'date', p_limit => 50) where ref = v.ref limit 1) = current_date + 5, 'row carries its own slot';
+  insert into applications(listing_id,applicant_id,slot_date) values (v.id, gdp, current_date + 5);
+  perform pg_temp.expect_error(format($q$insert into applications(listing_id,applicant_id,slot_date) values (%L,%L,current_date + 5)$q$, v.id, gdp), 'duplicate key');
+  insert into applications(listing_id,applicant_id,slot_date) values (v.id, gdp, current_date + 9);
+  perform pg_temp.expect_error(format($q$insert into applications(listing_id,applicant_id,slot_date) values (%L,%L,current_date + 7)$q$, v.id, gdp), 'not part of this listing');
 
   raise notice 'ALL SQL RULE TESTS PASSED (19)';
 end $$;

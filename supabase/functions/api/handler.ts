@@ -85,11 +85,14 @@ async function route(ctx: Ctx, req: Request, m: string, path: string, q: URLSear
     const kinds = q.get("kinds")?.split(",").filter((k) => ["locum_vacancy", "permanent", "available"].includes(k)) ?? null;
     const role = ["dentist", "dsa"].includes(q.get("role") ?? "") ? q.get("role") : null;
     const minRate = q.get("min_rate") ? toSen(q.get("min_rate")!) ?? null : null;
-    return await sql`select * from search_listings(
+    // D-49: one row per date (multi-date listing → one web card per date); Telegram keeps one card
+    const rows = await sql`select * from search_listing_dates(
       p_role => ${role}::role_needed, p_kinds => ${kinds}::listing_kind[], p_state_ids => ${intArr(q.get("states"))}::int[],
       p_district_ids => ${intArr(q.get("districts"))}::int[], p_date_from => ${q.get("from") || null}::date, p_date_to => ${q.get("to") || null}::date,
       p_min_rate_sen => ${minRate}::bigint, p_q => ${q.get("q")?.slice(0, 60) || null},
       p_sort => ${q.get("sort") ?? "newest"}, p_limit => ${Number(q.get("limit") ?? 20)}, p_offset => ${Number(q.get("offset") ?? 0)})`;
+    const day = (d: unknown) => d ? new Date(d as string).toISOString().slice(0, 10) : null;   // date → YYYY-MM-DD (URLs, keys)
+    return rows.map(({ slot, ...r }) => ({ ...r, slot_date: day(r.slot_date), slot_count: (r.slots as unknown[]).length, slots: slot ? [slot] : r.slots }));
   }
   if (m === "GET" && seg[0] === "listings" && seg.length === 2) {
     const [l] = await sql`select pl.*, l.tg_message_id from public_listings pl join listings l on l.ref = pl.ref where pl.ref = ${seg[1]}`;
@@ -161,7 +164,7 @@ async function route(ctx: Ctx, req: Request, m: string, path: string, q: URLSear
   if (path === "/me/listings" && m === "GET") {
     const p = await me(ctx, req);
     return await sql`select l.ref, l.status, l.kind, l.role_needed, l.clinic_name, l.posted_at, l.expires_at, l.missing_fields,
-        coalesce((select json_agg(json_build_object('id', a.id, 'status', a.status, 'message', a.message, 'created_at', a.created_at,
+        coalesce((select json_agg(json_build_object('id', a.id, 'status', a.status, 'message', a.message, 'created_at', a.created_at, 'slot_date', a.slot_date,
             'name', pr.display_name, 'segment', pr.segment, 'verified', pr.verification_status = 'verified', 'rating_avg', pr.rating_avg,
             'rating_count', pr.rating_count, 'years_experience', pr.years_experience, 'specialty', pr.specialty,
             'has_cv', pr.cv_file_id is not null,
@@ -173,7 +176,7 @@ async function route(ctx: Ctx, req: Request, m: string, path: string, q: URLSear
   }
   if (path === "/me/applications" && m === "GET") {
     const p = await me(ctx, req);
-    return await sql`select a.id, a.status, a.created_at, pl.ref, pl.kind, pl.role_needed, pl.clinic_name, pl.state, pl.district, pl.area,
+    return await sql`select a.id, a.status, a.created_at, a.slot_date::text slot_date, pl.ref, pl.kind, pl.role_needed, pl.clinic_name, pl.state, pl.district, pl.area,
         pl.rate_amount_sen, pl.rate_unit, pl.rate_percent, pl.rate_note, pl.slots, pl.status listing_status,
         case when a.status in ('accepted','completed') then (select json_build_object('name', coalesce(l.contact_name, po.display_name), 'phone', po.phone, 'username', po.tg_username)
           from listings l join profiles po on po.id = l.poster_id where l.ref = pl.ref) end contact,
@@ -220,7 +223,8 @@ async function route(ctx: Ctx, req: Request, m: string, path: string, q: URLSear
   if (m === "POST" && seg[0] === "listings" && seg[2] === "apply") {
     const p = await meConsented(ctx, req);
     if (!p.phone) throw new HttpError(400, "Please add your phone number in your profile first.");
-    const a = await applyToListing(ctx, seg[1], p, typeof b.message === "string" ? b.message.slice(0, 500) : undefined);
+    const date = typeof b.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(b.date) ? b.date : undefined;   // D-49
+    const a = await applyToListing(ctx, seg[1], p, typeof b.message === "string" ? b.message.slice(0, 500) : undefined, date);
     return { id: a.id, status: "applied" };
   }
   if (m === "POST" && seg[0] === "applications" && seg[2] === "cv") {   // D-36: CV is delivered to the poster's Telegram, never served over the web

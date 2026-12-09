@@ -58,7 +58,7 @@ function Posted() {
           {l.applicants.map((a: any) => (
             <div className="applicant" key={a.id}>
               <div>
-                <b>{a.name}</b>{a.verified && <span className="ok"> ✓ verified</span>} <Badge status={a.status} />
+                <b>{a.name}</b>{a.verified && <span className="ok"> ✓ verified</span>} <Badge status={a.status} />{a.slot_date && <span className="muted small"> · 📅 for {date(a.slot_date)} only</span>}
                 <p className="muted small">{[SEG[a.segment] ?? a.segment, a.specialty, a.years_experience != null && `${a.years_experience} yrs`, a.rating_count && `⭐ ${Number(a.rating_avg).toFixed(1)} (${a.rating_count})`].filter(Boolean).join(" · ")}</p>
                 {a.message && <p className="small">“{a.message}”</p>}
                 {a.has_cv && <button className="btn ghost small" onClick={() => act(async () => { await api(`/applications/${a.id}/cv`, { method: "POST" }); alert("CV sent to your Telegram chat with the bot."); })}>📄 Send CV to my Telegram</button>}
@@ -97,9 +97,9 @@ function Applied() {
       {rows.map((a) => (
         <section className="card" key={a.id}>
           <div className="job-top"><span className={`tag t-${a.role_needed}`}>{ROLE[a.role_needed]} · {KIND[a.kind]}</span><Badge status={a.status} /></div>
-          <h3><a href={`#/job/${a.ref}`}>{a.clinic_name ?? a.ref}</a></h3>
+          <h3><a href={`#/job/${a.ref}${a.slot_date ? `/${a.slot_date}` : ""}`}>{a.clinic_name ?? a.ref}</a></h3>
           <p className="rate">{rate(a)}</p>
-          <p className="muted small">📍 {place(a)}{a.slots?.[0] ? ` · 📅 ${slot(a.slots[0])}` : ""}</p>
+          <p className="muted small">📍 {place(a)}{a.slot_date ? ` · 📅 ${slot(a.slots.find((x: any) => x.date === a.slot_date) ?? a.slots[0])}` : a.slots?.[0] ? ` · 📅 ${slot(a.slots[0])}` : ""}</p>
           {a.contact && <Notice kind="ok">Contact: <b>{a.contact.name}</b>{a.contact.phone && <> · 📞 <a href={`tel:${a.contact.phone}`}>{a.contact.phone}</a></>}{a.contact.username && <> · <a href={`https://t.me/${a.contact.username}`}>Telegram</a></>}</Notice>}
           {["applied", "shortlisted"].includes(a.status) && <button className="btn ghost small" onClick={() => act(() => api(`/applications/${a.id}`, { method: "PATCH", body: { status: "withdrawn" } }))}>Withdraw</button>}
           {["accepted", "completed"].includes(a.status) && !a.reviewed &&

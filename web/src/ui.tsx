@@ -44,7 +44,7 @@ export function JobCard({ l, onOpen }: { l: Listing; onOpen: () => void }) {
         const today = new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);
         const up = l.slots.filter((x) => x.date >= today);
         const list = up.length ? up : l.slots;
-        return <p className="muted">📅 {slot(list[0])}{list.length > 1 ? ` +${list.length - 1} more` : ""}</p>;
+        return <p className="muted">📅 {slot(list[0])}{list.length > 1 ? ` +${list.length - 1} more` : (l.slot_count ?? 0) > 1 ? ` · 1 of ${l.slot_count} dates` : ""}</p>;
       })()}
       {l.kind === "permanent" && !l.slots?.length && <p className="muted">📅 Permanent / part-time</p>}
       <p className="ref">{l.ref}{l.rating_count ? ` · ⭐ ${Number(l.rating_avg).toFixed(1)} (${l.rating_count})` : ""}</p>

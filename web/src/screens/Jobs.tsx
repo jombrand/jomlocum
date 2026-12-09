@@ -95,7 +95,7 @@ export default function Jobs({ s }: { s: Session }) {
       ) : (
         <>
           <p className="muted small count">{rows.length}{more ? "+" : ""} {rows.length === 1 && !more ? "job" : "jobs"}</p>
-          <div className="list">{rows.map((l) => <JobCard key={l.ref} l={l} onOpen={() => (location.hash = `/job/${l.ref}`)} />)}</div>
+          <div className="list">{rows.map((l) => <JobCard key={`${l.ref}-${l.slot_date ?? ""}`} l={l} onOpen={() => (location.hash = `/job/${l.ref}${l.slot_date ? `/${l.slot_date}` : ""}`)} />)}</div>
           {more && <button className="btn ghost wide" onClick={loadMore}>Load more</button>}
         </>
       )}

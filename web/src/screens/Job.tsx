@@ -4,7 +4,7 @@ import { Badge, Notice } from "../ui";
 import { KIND, ROLE, place, rate, slot, ago } from "../format";
 import { SignIn, type Session } from "../App";
 
-export default function Job({ ref_, s }: { ref_: string; s: Session }) {
+export default function Job({ ref_, date, s }: { ref_: string; date?: string; s: Session }) {
   const [l, setL] = useState<Listing | null>(null);
   const [err, setErr] = useState("");
   const [msg, setMsg] = useState("");
@@ -20,7 +20,8 @@ export default function Job({ ref_, s }: { ref_: string; s: Session }) {
   // dentist jobs need an APC covering the dates (DB rule) → ask inline instead of failing after the form
   const lastDate = l.slots?.length ? l.slots.map((x) => x.date).sort().slice(-1)[0] : "";
   // D-48: one Yes/No — APC active for the year of the job (Malaysian APCs run per calendar year → 31 Dec)
-  const need = lastDate || new Date().toISOString().slice(0, 10);
+  const day = date && l.slots?.some((x) => x.date === date) ? date : undefined;   // D-49: opened from a per-date card
+  const need = day || lastDate || new Date().toISOString().slice(0, 10);
   const apcYear = Number(need.slice(0, 4));
   const needApc = s.me?.role === "dentist" && l.role_needed === "dentist" && l.kind !== "available" && (!s.me.apc_expiry || s.me.apc_expiry.slice(0, 10) < need);
   const submit = async () => {
@@ -32,7 +33,7 @@ export default function Job({ ref_, s }: { ref_: string; s: Session }) {
         await api("/me", { method: "PATCH", body: { apc_expiry: `${apcYear}-12-31` } });
         await s.refresh();
       }
-      await api(`/listings/${l.ref}/apply`, { method: "POST", body: { message: msg } }); setDone("Sent! The poster gets your profile. If they accept, their contact appears in 📋 My jobs and in Telegram."); }
+      await api(`/listings/${l.ref}/apply`, { method: "POST", body: { message: msg, date: day } }); setDone("Sent! The poster gets your profile. If they accept, their contact appears in 📋 My jobs and in Telegram."); }
     catch (e) { setErr((e as Error).message); }
     setBusy(false);
   };
@@ -51,7 +52,7 @@ export default function Job({ ref_, s }: { ref_: string; s: Session }) {
       <dl>
         <dt>Location</dt><dd>{place(l) || "To confirm"}</dd>
         {l.specialty && <><dt>Specialty</dt><dd>{l.specialty}</dd></>}
-        <dt>When</dt><dd>{l.slots?.length ? <ul className="plain">{l.slots.map((x) => <li key={x.date + x.start}>{slot(x)}</li>)}</ul> : l.kind === "permanent" ? "Permanent / part-time" : "To confirm"}</dd>
+        <dt>When</dt><dd>{l.slots?.length ? <ul className="plain">{l.slots.map((x) => <li key={x.date + x.start}>{x.date === day ? <b>{slot(x)} ← this date</b> : slot(x)}</li>)}</ul> : l.kind === "permanent" ? "Permanent / part-time" : "To confirm"}</dd>
         {l.kind !== "available" && l.contact_name && <><dt>Contact</dt><dd>{l.contact_name}</dd></>}
         {l.requirements && <><dt>Requirements</dt><dd>{l.requirements}</dd></>}
         {l.notes && <><dt>Notes</dt><dd>{l.notes}</dd></>}
@@ -72,7 +73,7 @@ export default function Job({ ref_, s }: { ref_: string; s: Session }) {
                 <label className="check"><input type="radio" name="apc" checked={apc === "no"} onChange={() => setApc("no")} /> No</label>
               </div></fieldset>}
             <textarea rows={3} maxLength={500} placeholder="Optional message, e.g. your availability" value={msg} onChange={(e) => setMsg(e.target.value)} />
-            <button className="btn" disabled={busy} onClick={submit}>{busy ? "Sending…" : "Send application"}</button>
+            <button className="btn" disabled={busy} onClick={submit}>{busy ? "Sending…" : day ? `Apply for ${slot(l.slots.find((x) => x.date === day)!)}` : "Send application"}</button>
           </div>
         ) : <div className="actions"><button className="btn" onClick={() => setApply(true)}>{l.kind === "available" ? "📩 Contact this locum" : "✋ Apply"}</button></div>
       )}

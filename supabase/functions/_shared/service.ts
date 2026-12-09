@@ -195,18 +195,23 @@ export async function flushAlerts(ctx: Ctx, limit = 200): Promise<number> {
 }
 
 // ───────── applications (bot relay) ─────────
-export async function applyToListing(ctx: Ctx, ref: string, applicant: Profile, message?: string): Promise<{ id: string; delivered: boolean }> {
+const DOW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"], MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+/** 2026-12-18 → "Fri 18 Dec" */
+export const fmtDay = (iso: string) => { const d = new Date(`${iso}T00:00:00Z`); return `${DOW[d.getUTCDay()]} ${d.getUTCDate()} ${MON[d.getUTCMonth()]}`; };
+
+/** slotDate (D-49): apply for one date of a multi-date listing (web card per date); omitted = whole listing. */
+export async function applyToListing(ctx: Ctx, ref: string, applicant: Profile, message?: string, slotDate?: string): Promise<{ id: string; delivered: boolean }> {
   const [l] = await ctx.sql`select id, poster_id, kind, tg_message_id, tg_thread_id, applicant_nudged_at from listings where ref = ${ref}`;
   if (!l) throw Object.assign(new Error("Listing not found."), { code: "P0001" });
-  const [a] = await ctx.sql`insert into applications (listing_id, applicant_id, message) values (${l.id}, ${applicant.id}, ${message ?? null})
-                            on conflict (listing_id, applicant_id) do nothing returning id`;
-  if (!a) throw Object.assign(new Error("You have already applied to this listing."), { code: "P0001" });
+  const [a] = await ctx.sql`insert into applications (listing_id, applicant_id, message, slot_date) values (${l.id}, ${applicant.id}, ${message ?? null}, ${slotDate ?? null})
+                            on conflict do nothing returning id`;
+  if (!a) throw Object.assign(new Error(slotDate ? `You have already applied for ${fmtDay(slotDate)}.` : "You have already applied to this listing."), { code: "P0001" });
   const [poster] = await ctx.sql`select tg_user_id, tg_started_bot, display_name from profiles where id = ${l.poster_id}`;
   const summary = applicantSummary(applicant);
   let delivered = false;
   if (poster?.tg_started_bot) {
     const r = await ctx.tg.send(Number(poster.tg_user_id),
-      `📥 <b>New ${l.kind === "available" ? "clinic interest" : "applicant"} for ${ref}</b>\n\n${summary}${message ? `\n💬 ${esc(message)}` : ""}\n\nAccept to share contact details with each other.`,
+      `📥 <b>New ${l.kind === "available" ? "clinic interest" : "applicant"} for ${ref}</b>${slotDate ? `\n📅 For <b>${fmtDay(slotDate)}</b> only` : ""}\n\n${summary}${message ? `\n💬 ${esc(message)}` : ""}\n\nAccept to share contact details with each other.`,
       { reply_markup: kb([[{ text: "✅ Accept", data: `acc:${a.id}` }, { text: "❌ Decline", data: `dec:${a.id}` }],
         [...(applicant.cv_file_id ? [{ text: "📄 View CV", data: `cv:${a.id}` }] : []), { text: "📋 All applicants", web_app: `${ctx.env.WEB_URL}/#/my` }]]) });
     delivered = !!r.ok;
@@ -256,7 +261,7 @@ export function applicantSummary(p: Partial<Profile>): string {
 
 export async function decideApplication(ctx: Ctx, appId: string, actor: Profile, accept: boolean, isAdmin = false) {
   const [a] = await ctx.sql`
-    select a.id, a.status, l.ref, l.poster_id, l.clinic_name, l.contact_name, ap.tg_user_id ap_tg, ap.phone ap_phone, ap.display_name ap_name,
+    select a.id, a.status, a.slot_date::text slot_date, l.ref, l.poster_id, l.clinic_name, l.contact_name, ap.tg_user_id ap_tg, ap.phone ap_phone, ap.display_name ap_name,
            ap.tg_username ap_user, po.tg_user_id po_tg, po.phone po_phone, po.display_name po_name, po.tg_username po_user
       from applications a join listings l on l.id = a.listing_id
       join profiles ap on ap.id = a.applicant_id join profiles po on po.id = l.poster_id
@@ -268,8 +273,8 @@ export async function decideApplication(ctx: Ctx, appId: string, actor: Profile,
   const contact = (name: string, phone: string | null, user: string | null, tg?: string | null) =>
     [esc(name ?? "Member"), phone ? `📞 ${esc(phone)}` : null, user ? `💬 @${esc(user)}` : tg ? `💬 <a href="tg://user?id=${tg}">Message on Telegram</a>` : null].filter(Boolean).join("\n");
   if (accept) {
-    await ctx.tg.send(Number(a.ap_tg), `🎉 <b>${a.ref}: you were accepted.</b>\n\n${a.clinic_name ? `🏥 ${esc(a.clinic_name)}\n` : ""}${contact(a.contact_name ?? a.po_name, a.po_phone, a.po_user, a.po_tg)}\n\nPlease contact them to confirm the details.`);
-    await ctx.tg.send(Number(a.po_tg), `✅ <b>Accepted for ${a.ref}</b>\n\n${contact(a.ap_name, a.ap_phone, a.ap_user, a.ap_tg)}`,
+    await ctx.tg.send(Number(a.ap_tg), `🎉 <b>${a.ref}${a.slot_date ? ` (${fmtDay(a.slot_date)})` : ""}: you were accepted.</b>\n\n${a.clinic_name ? `🏥 ${esc(a.clinic_name)}\n` : ""}${contact(a.contact_name ?? a.po_name, a.po_phone, a.po_user, a.po_tg)}\n\nPlease contact them to confirm the details.`);
+    await ctx.tg.send(Number(a.po_tg), `✅ <b>Accepted for ${a.ref}${a.slot_date ? ` (${fmtDay(a.slot_date)})` : ""}</b>\n\n${contact(a.ap_name, a.ap_phone, a.ap_user, a.ap_tg)}`,
       { reply_markup: kb([[{ text: "🔴 Mark listing filled", data: `ls:filled:${a.ref}` }]]) });
   } else {
     await ctx.tg.send(Number(a.ap_tg), `${a.ref}: the poster chose another candidate this time. Keep your 🔔 alerts on for new jobs.`);

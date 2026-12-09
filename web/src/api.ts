@@ -29,6 +29,7 @@ export interface Listing {
   specialty?: string | null; clinic_name?: string | null; clinic_verified?: boolean; poster_verified?: boolean; contact_name?: string | null;
   state?: string | null; district?: string | null; area?: string | null; rate_amount_sen?: number | null; rate_unit?: string | null;
   rate_percent?: string | null; rate_note?: string | null; requirements?: string | null; notes?: string | null; slots: Slot[];
+  slot_date?: string | null; slot_count?: number;   // D-49: web list = one row per date
   posted_at?: string; expires_at?: string; rating_avg?: string | null; rating_count?: number; group_url?: string | null;
 }
 export interface Region { id: number; level: 1 | 2; parent_id: number | null; name: string }
