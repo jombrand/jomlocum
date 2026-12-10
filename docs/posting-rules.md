@@ -30,7 +30,7 @@ Missing → bot asks with buttons. Phone numbers, links and emails are removed (
 <b>🦷 DENTIST LOCUM</b> · <code>V0123</code>
 <b>🟢 OPEN</b>
 
-🏥 Klinik Pergigian Senyum ✅          (✅ = clinic verified)
+🏥 Klinik Pergigian Senyum
 📍 Puchong, Petaling, Selangor          (area, district, state; duplicates dropped)
 📅 Sat 12 Dec 2026 · 9:00 AM–6:00 PM
       Sun 13 Dec 2026 · Full day        (max 6 lines, then "+N more dates")
@@ -45,7 +45,7 @@ Missing → bot asks with buttons. Phone numbers, links and emails are removed (
 ```
 DSA: header `🧑‍⚕️ DSA LOCUM`. Permanent: `💼 HIRING · DENTIST|DSA`, date line `📅 Permanent / part-time`, tag `#hiring`.
 ### D2 Available
-Header `🙋 DENTIST|DSA AVAILABLE`, first line `👤 <name> ✅ APC verified`, button `📩 Contact this locum` (clinics only).
+Header `🙋 DENTIST|DSA AVAILABLE`, first line `👤 <name>`, button `📩 Contact this locum` (clinics only).
 ### D3 Event
 ```
 <b>📅 DENTAL EVENT</b> · <code>E0001</code>

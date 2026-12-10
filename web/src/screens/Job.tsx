@@ -47,7 +47,7 @@ export default function Job({ ref_, date, s }: { ref_: string; date?: string; s:
     <article className="card detail">
       <a href="#/jobs" className="back">← All jobs</a>
       <div className="job-top"><span className={`tag t-${l.role_needed}`}>{ROLE[l.role_needed]} · {KIND[l.kind]}</span><Badge status={l.status} /></div>
-      <h1>{l.kind === "available" ? (l.contact_name ?? "Locum available") : l.clinic_name}{l.clinic_verified && <span className="ok" title="Verified clinic"> ✓</span>}</h1>
+      <h1>{l.kind === "available" ? (l.contact_name ?? "Locum available") : l.clinic_name}</h1>
       <p className="rate big">{rate(l)}</p>
       <dl>
         <dt>Location</dt><dd>{place(l) || "To confirm"}</dd>

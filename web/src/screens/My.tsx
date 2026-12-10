@@ -58,8 +58,9 @@ function Posted() {
           {l.applicants.map((a: any) => (
             <div className="applicant" key={a.id}>
               <div>
-                <b>{a.name}</b>{a.verified && <span className="ok"> ✓ verified</span>} <Badge status={a.status} />{a.slot_date && <span className="muted small"> · 📅 for {date(a.slot_date)} only</span>}
+                <b>{a.name}</b> <Badge status={a.status} />{a.slot_date && <span className="muted small"> · 📅 for {date(a.slot_date)} only</span>}
                 <p className="muted small">{[SEG[a.segment] ?? a.segment, a.specialty, a.years_experience != null && `${a.years_experience} yrs`, a.rating_count && `⭐ ${Number(a.rating_avg).toFixed(1)} (${a.rating_count})`].filter(Boolean).join(" · ")}</p>
+                {(a.mdc_no || a.apc_no || a.dsa_cert_no) && <p className="muted small">🔢 {[a.mdc_no && `MDC ${a.mdc_no}`, a.apc_no && `APC ${a.apc_no}`, a.dsa_cert_no && `DSA cert ${a.dsa_cert_no}`].filter(Boolean).join(" · ")} (self-declared, not checked by JomLocum)</p>}
                 {a.message && <p className="small">“{a.message}”</p>}
                 {a.has_cv && <button className="btn ghost small" onClick={() => act(async () => { await api(`/applications/${a.id}/cv`, { method: "POST" }); alert("CV sent to your Telegram chat with the bot."); })}>📄 Send CV to my Telegram</button>}
                 {a.phone && <p>📞 <a href={`tel:${a.phone}`}>{a.phone}</a> · <a href={`https://wa.me/${a.phone.replace(/\D/g, "")}`}>WhatsApp</a></p>}

@@ -250,9 +250,13 @@ export async function sendCv(ctx: Ctx, appId: string, actor: Profile, isAdmin = 
 export function applicantSummary(p: Partial<Profile>): string {
   const seg: Record<string, string> = { gdp: "Dentist (GDP)", specialist: "Dental specialist", locum_dsa: "Dental surgery assistant",
     clinic_provider: "Clinic owner", clinic_manager: "Clinic manager" };
-  const lines = [`👤 <b>${esc(p.display_name ?? "Member")}</b>${p.verification_status === "verified" ? " ✅ verified" : ""}`];
+  const lines = [`👤 <b>${esc(p.display_name ?? "Member")}</b>`];
+  // D-53: numbers are self-declared (not checked by JomLocum); passed to the job provider to check themselves
+  const q = p as Partial<Profile> & { mdc_reg_no?: string | null; apc_no?: string | null; dsa_cert_no?: string | null };
+  const reg = [q.mdc_reg_no && `MDC ${esc(q.mdc_reg_no)}`, q.apc_no && `APC ${esc(q.apc_no)}`, q.dsa_cert_no && `DSA cert ${esc(q.dsa_cert_no)}`].filter(Boolean);
   if (p.segment) lines.push(`🎓 ${seg[p.segment] ?? p.segment}${p.specialty ? ` · ${esc(p.specialty)}` : ""}`);
   if (p.apc_expiry) { const d = new Date(p.apc_expiry as unknown as string); lines.push(`🪪 APC active for ${d.getUTCFullYear()} (self-declared)`); }
+  if (reg.length) lines.push(`🔢 ${reg.join(" · ")} (self-declared)`);
   if (p.years_experience != null) lines.push(p.years_experience === 0 ? "🗓 No prior experience (new)" : `🗓 ${p.years_experience}${p.years_experience >= 10 ? "+" : ""} year${p.years_experience === 1 ? "" : "s"} experience`);
   if (p.rating_count) lines.push(`⭐ ${Number(p.rating_avg).toFixed(1)} (${p.rating_count} reviews)`);
   if (p.cv_file_id) lines.push("📄 CV attached");
