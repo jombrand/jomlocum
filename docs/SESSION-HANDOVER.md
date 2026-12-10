@@ -1,4 +1,4 @@
-# Session handover · JomLocum DENTAL (as of 9 Dec 2026)
+# Session handover · JomLocum DENTAL (as of 10 Dec 2026)
 
 Sister product: GP / medical → repo `jombrand/jomlocum-gp` (own session). Keep one Claude session per product.
 
@@ -20,8 +20,6 @@ Sister product: GP / medical → repo `jombrand/jomlocum-gp` (own session). Keep
 - Owner rules: ask before prod deploys, live-group posts, bulk deletes, real member data. Pushing `web/**` to main = prod web deploy.
 
 ## Open items
-- Owner: domain locumjom.com auto-renew OFF → renew manually.
-- Owner: anis full admin rights incl. Add New Admins.
-- Owner: tag_members.py `--cleanup` + delete `jomlocum_admin.session` (if not done).
+- Owner: domain locumjom.com auto-renew OFF by choice → renew manually (calendar reminder before expiry).
 - First weekly digest posts Mon 14 Dec 09:00; first survey answers → weekly stats.
 - KIV: featured-listing revenue test (D-52 idea 6).
