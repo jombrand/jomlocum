@@ -336,7 +336,7 @@ async function askOptIns(ctx: Ctx, p: Profile) {
   await ctx.sql`insert into audit_log (actor, action, entity, entity_id) values (${"tg:" + p.tg_user_id}, 'optins_asked', 'profile', ${p.id})`;
   await ctx.tg.send(Number(p.tg_user_id), "Optional (change any time in /privacy). Default is off:", { reply_markup: kb([
     [{ text: "📣 Send me dental event & offer news", data: "c:marketing:y" }],
-    [{ text: "🤝 Share my name, role & area with verified suppliers", data: "c:third_party_sharing:y" }]]) });
+    [{ text: "🤝 Share my name, role & area with dental suppliers", data: "c:third_party_sharing:y" }]]) });
 }
 
 async function onHomeState(ctx: Ctx, p: Profile, cq: Any, stateId: number) {
@@ -566,7 +566,7 @@ async function privacyView(ctx: Ctx, p: Profile) {
   const c = await ctx.sql`select purpose, granted from consent_current where profile_id = ${p.id}`;
   const g = (k: string) => c.find((x) => x.purpose === k)?.granted ? "ON" : "OFF";
   await ctx.tg.send(Number(p.tg_user_id),
-    `<b>🔐 Your privacy</b>\nNews about events and offers: ${g("marketing")}\nShare name, role and area with verified suppliers: ${g("third_party_sharing")}\n\nYou can download your data in the app, or delete your account here.`,
+    `<b>🔐 Your privacy</b>\nNews about events and offers: ${g("marketing")}\nShare name, role and area with dental suppliers: ${g("third_party_sharing")}\n\nYou can download your data in the app, or delete your account here.`,
     { reply_markup: kb([
       [{ text: `News: turn ${g("marketing") === "ON" ? "OFF" : "ON"}`, data: `pv:mk:${g("marketing") === "ON" ? "n" : "y"}` }],
       [{ text: `Supplier sharing: turn ${g("third_party_sharing") === "ON" ? "OFF" : "ON"}`, data: `pv:tp:${g("third_party_sharing") === "ON" ? "n" : "y"}` }],

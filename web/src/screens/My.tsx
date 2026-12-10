@@ -54,6 +54,7 @@ function Posted() {
             <button className="btn ghost small" onClick={() => act(() => api(`/listings/${l.ref}`, { method: "PATCH", body: { status: "cancelled" } }))}>Cancel</button>
           </div>}
           <h4>Applicants ({l.applicants.length})</h4>
+          <p className="muted small">⚠️ Details are self-declared. JomLocum does not verify applicants: check their MDC / APC yourself before engaging.</p>
           {l.applicants.length === 0 && <p className="muted small">No applicants yet. We DM matching locums who have alerts on.</p>}
           {l.applicants.map((a: any) => (
             <div className="applicant" key={a.id}>

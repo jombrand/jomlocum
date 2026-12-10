@@ -211,7 +211,7 @@ export async function applyToListing(ctx: Ctx, ref: string, applicant: Profile, 
   let delivered = false;
   if (poster?.tg_started_bot) {
     const r = await ctx.tg.send(Number(poster.tg_user_id),
-      `📥 <b>New ${l.kind === "available" ? "clinic interest" : "applicant"} for ${ref}</b>${slotDate ? `\n📅 For <b>${fmtDay(slotDate)}</b> only` : ""}\n\n${summary}${message ? `\n💬 ${esc(message)}` : ""}\n\nAccept to share contact details with each other.`,
+      `📥 <b>New ${l.kind === "available" ? "clinic interest" : "applicant"} for ${ref}</b>${slotDate ? `\n📅 For <b>${fmtDay(slotDate)}</b> only` : ""}\n\n${summary}${message ? `\n💬 ${esc(message)}` : ""}\n\nAccept to share contact details with each other.\n<i>⚠️ JomLocum does not verify applicants. Check their MDC / APC yourself before engaging.</i>`,
       { reply_markup: kb([[{ text: "✅ Accept", data: `acc:${a.id}` }, { text: "❌ Decline", data: `dec:${a.id}` }],
         [...(applicant.cv_file_id ? [{ text: "📄 View CV", data: `cv:${a.id}` }] : []), { text: "📋 All applicants", web_app: `${ctx.env.WEB_URL}/#/my` }]]) });
     delivered = !!r.ok;
@@ -277,8 +277,8 @@ export async function decideApplication(ctx: Ctx, appId: string, actor: Profile,
   const contact = (name: string, phone: string | null, user: string | null, tg?: string | null) =>
     [esc(name ?? "Member"), phone ? `📞 ${esc(phone)}` : null, user ? `💬 @${esc(user)}` : tg ? `💬 <a href="tg://user?id=${tg}">Message on Telegram</a>` : null].filter(Boolean).join("\n");
   if (accept) {
-    await ctx.tg.send(Number(a.ap_tg), `🎉 <b>${a.ref}${a.slot_date ? ` (${fmtDay(a.slot_date)})` : ""}: you were accepted.</b>\n\n${a.clinic_name ? `🏥 ${esc(a.clinic_name)}\n` : ""}${contact(a.contact_name ?? a.po_name, a.po_phone, a.po_user, a.po_tg)}\n\nPlease contact them to confirm the details.`);
-    await ctx.tg.send(Number(a.po_tg), `✅ <b>Accepted for ${a.ref}${a.slot_date ? ` (${fmtDay(a.slot_date)})` : ""}</b>\n\n${contact(a.ap_name, a.ap_phone, a.ap_user, a.ap_tg)}`,
+    await ctx.tg.send(Number(a.ap_tg), `🎉 <b>${a.ref}${a.slot_date ? ` (${fmtDay(a.slot_date)})` : ""}: you were accepted.</b>\n\n${a.clinic_name ? `🏥 ${esc(a.clinic_name)}\n` : ""}${contact(a.contact_name ?? a.po_name, a.po_phone, a.po_user, a.po_tg)}\n\nPlease contact them to confirm the details.\n<i>⚠️ JomLocum does not verify job posts. Check the job and the clinic before you start.</i>`);
+    await ctx.tg.send(Number(a.po_tg), `✅ <b>Accepted for ${a.ref}${a.slot_date ? ` (${fmtDay(a.slot_date)})` : ""}</b>\n\n${contact(a.ap_name, a.ap_phone, a.ap_user, a.ap_tg)}\n\n<i>⚠️ Details are self-declared. Check their MDC / APC yourself before engaging.</i>`,
       { reply_markup: kb([[{ text: "🔴 Mark listing filled", data: `ls:filled:${a.ref}` }]]) });
   } else {
     await ctx.tg.send(Number(a.ap_tg), `${a.ref}: the poster chose another candidate this time. Keep your 🔔 alerts on for new jobs.`);

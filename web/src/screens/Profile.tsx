@@ -90,7 +90,7 @@ export default function Profile({ s }: { s: Session }) {
 
       <fieldset><legend>Optional privacy choices</legend>
         <label className="check"><input type="checkbox" checked={consent.marketing} onChange={(e) => setConsent({ ...consent, marketing: e.target.checked })} /> Send me news about dental events and offers</label>
-        <label className="check"><input type="checkbox" checked={consent.third_party_sharing} onChange={(e) => setConsent({ ...consent, third_party_sharing: e.target.checked })} /> Share my name, role and area with verified dental suppliers and event organisers. Never my phone or email.</label>
+        <label className="check"><input type="checkbox" checked={consent.third_party_sharing} onChange={(e) => setConsent({ ...consent, third_party_sharing: e.target.checked })} /> Share my name, role and area with dental suppliers and event organisers. Never my phone or email.</label>
       </fieldset>
       {msg && <Notice kind={msg.k}>{msg.t}</Notice>}
       <button className="btn wide">Save</button>

@@ -1,5 +1,5 @@
 // Member-facing copy: professional simple English (D-1). Privacy notice: EN + BM (PDPA 2010 s.7(3)).
-export const NOTICE_VERSION = "2026-12-v2";
+export const NOTICE_VERSION = "2026-12-v3";
 
 export const R_REPLY: Record<string, string> = {
   R1: "This group is for dental jobs only (dentists and dental surgery assistants).",
@@ -40,7 +40,7 @@ Full notice / Notis penuh: {privacy_url}`;
 export const CONSENT_Q: Record<string, string> = {
   platform_use: "Do you agree to the privacy notice so we can run your account? (required)",
   marketing: "May we send you occasional news about dental events and offers? (optional)",
-  third_party_sharing: "May we share your name, role and area with verified dental suppliers and event organisers? Your phone number is never shared. (optional)",
+  third_party_sharing: "May we share your name, role and area with dental suppliers and event organisers? Your phone number is never shared. (optional)",
 };
 
 export const SEGMENTS = [
@@ -81,6 +81,9 @@ Courses, CPD and events → <b>📅 Dental Events</b> (admin approves before it 
 4. No requirements based on race or religion. Language, gender and marital preferences are fine.
 5. Rate or salary must include a number. The amount is your choice.
 6. Be respectful. Repeated breaks = removal.
+
+<b>Check before you engage</b>
+JomLocum is a notice board. We do not verify listings, profiles or registration numbers (MDC, APC, DSA, SSM, KKM). Job posters: check the applicant's MDC / APC yourself before engaging. Applicants: check the job and the clinic. JomLocum is not liable for wrong or false information posted by members.
 
 <b>Questions, problems or ideas?</b> Use <b>💬 Feedback &amp; Support</b>: your message goes privately to the admins. Please don't DM admins directly.
 
