@@ -75,9 +75,9 @@ export async function runSetup(tg: Tg, sql: Sql, o: SetupOpts) {
   ];
   await tg.call("setMyCommands", { commands, scope: { type: "all_private_chats" } });
   await tg.call("setMyCommands", { commands: [], scope: { type: "all_group_chats" } });
-  await tg.call("setChatMenuButton", { menu_button: { type: "web_app", text: "JomLocum", web_app: { url: o.webUrl } } });
-  await tg.call("setMyDescription", { description: "Free dental locum & jobs service for Malaysia. Find jobs near you, get alerts, post a job in one message." });
-  await tg.call("setMyShortDescription", { short_description: "Dental locums & jobs in Malaysia · @malaysiadental" });
+  await tg.call("setChatMenuButton", { menu_button: { type: "web_app", text: "LocumJom", web_app: { url: o.webUrl } } });
+  await tg.call("setMyDescription", { description: "Dental LocumJom: free dental locum & jobs service for Malaysia (@malaysiadental). Find jobs near you, get alerts, post a job in one message. GP / medical jobs: GP LocumJom @malaysiaGP." });
+  await tg.call("setMyShortDescription", { short_description: "Dental LocumJom · Dental locums & jobs in Malaysia · @malaysiadental" });
   log.push("✔ commands, menu button, descriptions");
   const w = await tg.call("setWebhook", { url: o.webhookUrl, secret_token: o.webhookSecret, max_connections: 20,
     allowed_updates: ["message", "edited_message", "callback_query", "chat_join_request", "my_chat_member"] });
@@ -164,7 +164,9 @@ export async function runSetup(tg: Tg, sql: Sql, o: SetupOpts) {
   await pin("rules", PINNED_RULES.replace("{web_url}", o.webUrl));
   const have = new Set((await sql`select key from tg_topics`).map((t) => t.key as string));
   const tpl = (t: { title: string; body: string }) => `${t.title}\n\n<pre>${esc(t.body)}</pre>`;
-  for (const [k, t] of Object.entries(TEMPLATES)) if (have.has(k)) await pin(k, tpl(t));
+  // <pre> tap-to-copy differs per Telegram app → also a native copy button (copy_text, max 256 chars)
+  const copyKb = (body: string) => ({ inline_keyboard: [[{ text: "📋 Copy template", copy_text: { text: body } }]] });
+  for (const [k, t] of Object.entries(TEMPLATES)) if (have.has(k)) await pin(k, tpl(t), undefined, copyKb(t.body));
   // D-38: 🦷 / 🧑‍⚕️ / 📋 are view-only (closed to members, bot posts cards) → pin a signpost to the posting topic
   const ids = Object.fromEntries((await sql`select key, thread_id from tg_topics`).map((t) => [t.key, Number(t.thread_id)]));
   const botName = (out.bot as { username?: string } | undefined)?.username ?? "JomLocumBot";

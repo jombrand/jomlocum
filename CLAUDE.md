@@ -1,6 +1,6 @@
-# CLAUDE.md · JomLocum (× @malaysiadental)
+# CLAUDE.md · LocumJom (× @malaysiadental)
 
-Malaysian dental-only locum marketplace + verified industry database. Telegram supergroup **@malaysiadental** (forum topics) + bot + **JomLocum** web app / Telegram Mini App act as ONE product with ONE identity (Telegram user). Owner: Simple Complex Ventures (SCV). Solo operator: Ame.
+Malaysian dental-only locum marketplace + verified industry database. Telegram supergroup **@malaysiadental** (forum topics) + bot + **LocumJom** web app / Telegram Mini App act as ONE product with ONE identity (Telegram user). Owner: Simple Complex Ventures (SCV). Solo operator: Ame.
 Context + decisions: `docs/DECISIONS.md` (supersedes `docs/HANDOVER-v1.md` where they differ). Card/posting format: `docs/posting-rules.md`. Ops: `docs/RUNBOOK.md`.
 
 **New session? Read `docs/SESSION-HANDOVER.md` first** (live state, open items, `scripts/ops.sh` helpers).

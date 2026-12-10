@@ -1,4 +1,4 @@
-# Session handover · JomLocum DENTAL (as of 10 Dec 2026)
+# Session handover · LocumJom DENTAL (as of 10 Dec 2026)
 
 Sister product: GP / medical → repo `jombrand/jomlocum-gp` (own session). Keep one Claude session per product.
 
@@ -23,3 +23,4 @@ Sister product: GP / medical → repo `jombrand/jomlocum-gp` (own session). Keep
 - Owner: domain locumjom.com auto-renew OFF by choice → renew manually (calendar reminder before expiry).
 - First weekly digest posts Mon 14 Dec 09:00; first survey answers → weekly stats.
 - KIV: featured-listing revenue test (D-52 idea 6).
+- KIV: Chairside partner API (D-55): inbound-only if ever reopened.

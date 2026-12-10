@@ -1,8 +1,12 @@
 // Member-facing copy: professional simple English (D-1). Privacy notice: EN + BM (PDPA 2010 s.7(3)).
 export const NOTICE_VERSION = "2026-12-v3";
 
+/** Sister group (owner 10 Dec: always cross-market the other LocumJom group). */
+export const SISTER = { name: "GP LocumJom", group: "malaysiaGP", bot: "GPLocumJomBot", web: "https://gp.locumjom.com" } as const;
+export const SISTER_LINE = `🩺 GP / medical jobs? Join <b>${SISTER.name}</b>: @${SISTER.group}`;
+
 export const R_REPLY: Record<string, string> = {
-  R1: "This group is for dental jobs only (dentists and dental surgery assistants).",
+  R1: "This group is for dental jobs only (dentists and dental surgery assistants). GP / medical jobs go to GP LocumJom: @malaysiaGP",
   R2: "Advertising, promotions and links are not allowed here. Supplier promos go in 🛍 Suppliers New Catalog &amp; Promos; events in 📅 Dental Events.",
   R3: "Your post is missing some details. Please add the role, date, location and rate.",
   R4: "Please do not share patient details or identity card numbers. Your post was removed to protect privacy.",
@@ -25,12 +29,14 @@ export const FIELD_PROMPT: Record<string, string> = {
 
 export const RATE_HINT = "Common locum rates in the group: dentist RM35/hr or 35% (whichever higher), DSA RM12/hr or RM100/day. The amount is your choice.";
 
-export const WELCOME = `Welcome to <b>JomLocum</b> – the dental locum and jobs service of Malaysia Dental Locum (@malaysiadental).
+export const WELCOME = `Welcome to <b>Dental LocumJom</b> (@malaysiadental) – free locum and jobs service for Malaysian dentistry.
 
 Free for dentists, DSAs and clinics.
 • Find locum jobs near you
 • Get alerts for jobs that match you
-• Post a job in one message`;
+• Post a job in one message
+
+${SISTER_LINE}`;
 
 export const PRIVACY_SHORT = `<b>Privacy notice / Notis privasi</b>
 We collect your Telegram ID, the profile details you give us and your posts to run this job service. Your phone number is shared only with a clinic or locum you accept. A CV you upload is shared only with posters you apply to. You can export or delete your data any time with /privacy.
@@ -55,7 +61,7 @@ export const SEGMENTS = [
   { key: "event_organiser", role: "supplier", label: "🎤 Event organiser" },
 ] as const;
 
-export const PINNED_RULES = `<b>📌 How this group works</b>
+export const PINNED_RULES = `<b>📌 How Dental LocumJom works</b>
 
 <b>Clinics / employers</b>
 • Locum openings → <b>✍️ Post Locum Job Listings</b>
@@ -75,7 +81,7 @@ New catalogues and promos → <b>🛍 Suppliers New Catalog &amp; Promos</b> (ad
 Courses, CPD and events → <b>📅 Dental Events</b> (admin approves before it appears).
 
 <b>Rules</b>
-1. Dental only. No GP, pharmacy or aesthetics posts.
+1. Dental only. No pharmacy or aesthetics posts. GP / medical jobs → <b>GP LocumJom</b> (@malaysiaGP).
 2. No spam, links or promotions outside 🛍 Suppliers. No investment or crypto posts.
 3. No patient details or IC numbers.
 4. No requirements based on race or religion. Language, gender and marital preferences are fine.
@@ -83,7 +89,7 @@ Courses, CPD and events → <b>📅 Dental Events</b> (admin approves before it 
 6. Be respectful. Repeated breaks = removal.
 
 <b>Check before you engage</b>
-JomLocum is a notice board. We do not verify listings, profiles or registration numbers (MDC, APC, DSA, SSM, KKM). Job posters: check the applicant's MDC / APC yourself before engaging. Applicants: check the job and the clinic. JomLocum is not liable for wrong or false information posted by members.
+LocumJom is a notice board. We do not verify listings, profiles or registration numbers (MDC, APC, DSA, SSM, KKM). Job posters: check the applicant's MDC / APC yourself before engaging. Applicants: check the job and the clinic. LocumJom is not liable for wrong or false information posted by members.
 
 <b>Questions, problems or ideas?</b> Use <b>💬 Feedback &amp; Support</b>: your message goes privately to the admins. Please don't DM admins directly.
 
@@ -91,7 +97,7 @@ Free for everyone. Web app: {web_url}`;
 
 /** Copy-paste templates pinned in each posting topic (D-29). <pre> = tap-to-copy in Telegram. Parsed by extract.ts. */
 export const TEMPLATES = {
-  intake: { title: "✍️ <b>Post a locum opening</b> — tap the box to copy, fill in, send here.", body:
+  intake: { title: "✍️ <b>Dental LocumJom · Post a locum opening</b> — tap 📋 Copy template below, paste, fill in, send here.", body:
 `LOCUM NEEDED
 Role: Dentist / DSA (keep one)
 Clinic: 
@@ -101,7 +107,7 @@ Time: (e.g. 9am-6pm)
 Rate: RM__/hr or __% (whichever is higher)
 Contact person: 
 Requirements: (optional)` },
-  hiring_post: { title: "💼 <b>Post a job opening</b> — tap the box to copy, fill in, send here.", body:
+  hiring_post: { title: "💼 <b>Dental LocumJom · Post a job opening</b> — tap 📋 Copy template below, paste, fill in, send here.", body:
 `HIRING
 Role: Dentist / DSA (keep one)
 Type: Full-time / Part-time (keep one)
@@ -110,7 +116,7 @@ Area: (town, state)
 Salary: RM____/month
 Contact person: 
 Requirements: (optional)` },
-  locums: { title: "🙋 <b>Tell clinics you're free</b> — tap the box to copy, fill in, send here.", body:
+  locums: { title: "🙋 <b>Dental LocumJom · Tell clinics you're free</b> — tap 📋 Copy template below, paste, fill in, send here.", body:
 `AVAILABLE FOR LOCUM
 Role: Dentist / DSA (keep one)
 Name: Dr / Cik ____
@@ -119,14 +125,14 @@ Date: (e.g. 19/12/2026, 20/12/2026)
 Time: (e.g. full day)
 Rate: RM__/hr
 APC valid until: (dentists)` },
-  promos: { title: "🛍 <b>Share a catalogue or promo</b> — tap the box to copy, fill in, send here (photo + caption OK). An admin approves it before it appears.", body:
+  promos: { title: "🛍 <b>Dental LocumJom · Share a catalogue or promo</b> — tap 📋 Copy template below, paste, fill in, send here (photo + caption OK). An admin approves it before it appears.", body:
 `PROMO
 Company: 
 Offer / product: 
 Price or discount: 
 Valid until: 
 How to order: (link, WhatsApp or contact)` },
-  events: { title: "📅 <b>Share a dental event</b> — tap the box to copy, fill in, send here (poster photo + caption OK). An admin approves it before it appears.", body:
+  events: { title: "📅 <b>Dental LocumJom · Share a dental event</b> — tap 📋 Copy template below, paste, fill in, send here (poster photo + caption OK). An admin approves it before it appears.", body:
 `EVENT
 Title: 
 Organiser: 
@@ -141,7 +147,7 @@ How to register: (link or contact)` },
 /** Pinned in General (D-31): the group's signpost. Telegram cannot hide closed topics, so General points members to the right one. */
 export function directory(link: (key: string) => string, bot: string): string {
   const a = (k: string, label: string) => `<a href="${link(k)}">${label}</a>`;
-  return `<b>🧭 Where to go</b>
+  return `<b>🧭 Dental LocumJom · Where to go</b>
 
 <b>Looking for work</b>
 ${a("dentist", "🦷 Find Dentist Locum Jobs")}
@@ -159,7 +165,10 @@ ${a("events", "📅 Dental Events")}: admin approval
 
 ${a("rules", "📌 Rules & How to Post")}
 ${a("feedback", "💬 Feedback & Support")}: private messages to the admins (please don't DM admins), and how to support this free service
-🔔 Job alerts by DM: <a href="https://t.me/${bot}?start=onb">start @${bot}</a>`;
+🔔 Job alerts by DM: <a href="https://t.me/${bot}?start=onb">start @${bot}</a>
+
+<b>Sister group</b>
+🩺 <a href="https://t.me/${SISTER.group}">${SISTER.name}</a>: GP / medical locums and jobs`;
 }
 
 /** D-38: pinned in the view-only topics (🦷 / 🧑‍⚕️ / 📋). Members read + Apply; posting happens in ✍️ / 💼. */
@@ -183,12 +192,12 @@ export const CV_BAD = "Please send a PDF, Word (.doc/.docx), JPG or PNG file und
 export const CV_PHOTO = "Please send your CV as a file (📎 → File) so it stays readable, not as a photo.";
 
 // D-37 onboarding campaign (HELD: sent only via cron ?job=announce_onboard&confirm=yes after owner OK)
-export const ONBOARD_ANNOUNCE = `📣 <b>Malaysia Dental Locum is now powered by JomLocum</b>
+export const ONBOARD_ANNOUNCE = `📣 <b>Dental LocumJom: the group is now powered by LocumJom</b>
 
 Every job post here now becomes a standard card you can filter and apply to in one tap. Phone numbers are no longer shown publicly.
 
 <b>Do this once (1 minute)</b>
-1️⃣ Tap <b>▶️ Start JomLocum</b> below
+1️⃣ Tap <b>▶️ Start LocumJom</b> below
 2️⃣ Choose your role and state
 3️⃣ (Optional) Add your phone number, shared only with a clinic or locum you accept
 4️⃣ (Optional) Upload your CV/Resume for a better locum request approval chance
@@ -198,10 +207,12 @@ Every job post here now becomes a standard card you can filter and apply to in o
 🏥 Clinics: post in ✍️ or 💼, receive applicants privately
 🙋 Free to locum? Post your dates in 🙋 Available to Work
 
+${SISTER_LINE}
+
 ━━━━━━━━━━
-📣 <b>Malaysia Dental Locum kini menggunakan JomLocum</b>
+📣 <b>Dental LocumJom: kumpulan kini dikuasakan oleh LocumJom</b>
 Setiap iklan kerja kini dipaparkan sebagai kad standard yang mudah ditapis dan dimohon dengan satu tekan. Nombor telefon tidak lagi dipaparkan secara umum.
-<b>Buat sekali (1 minit):</b> tekan <b>▶️ Start JomLocum</b>, pilih peranan dan negeri, (pilihan) kongsi nombor telefon, hanya untuk klinik/locum yang anda terima, dan (pilihan) muat naik CV anda.`;
+<b>Buat sekali (1 minit):</b> tekan <b>▶️ Start LocumJom</b>, pilih peranan dan negeri, (pilihan) kongsi nombor telefon, hanya untuk klinik/locum yang anda terima, dan (pilihan) muat naik CV anda.`;
 
 // Owner 8 Dec: 💬 Feedback & Support (closed topic; messages go privately to admins through the bot)
 export const FEEDBACK_PIN = `💬 <b>Feedback &amp; Support</b>
@@ -215,26 +226,27 @@ Please don't DM admins directly. Using this button means every message is tracke
 export const FEEDBACK_ASK = `💬 <b>Write your feedback</b>
 Type your message: an error, a suggestion or a question. A screenshot is welcome (send it as a photo with a caption).
 
-It goes privately to the JomLocum admins only, together with your Telegram name, so we can reply to you here. No patient details, please.`;
+It goes privately to the LocumJom admins only, together with your Telegram name, so we can reply to you here. No patient details, please.`;
 
 /** Caption for the pinned DuitNow QR photo (Telegram caption limit: 1024 chars). */
-export const SUPPORT_CAPTION = `☕ <b>Keep JomLocum free for Malaysian dentistry</b>
+export const SUPPORT_CAPTION = `☕ <b>Keep Dental LocumJom free for Malaysian dentistry</b>
 
-This channel, the bot and the web app are run by one person. Hosting and upkeep cost up to <b>RM500 a month</b>. If JomLocum helped you find a locum or fill a slot, you can chip in any amount by DuitNow: scan the QR and pay to <b>SIMPLE COMPLEX VENTURE</b>.
+This channel, the bot and the web app are run by one person. Hosting and upkeep cost up to <b>RM500 a month</b>. If LocumJom helped you find a locum or fill a slot, you can chip in any amount by DuitNow: scan the QR and pay to <b>SIMPLE COMPLEX VENTURE</b>.
 
 Every ringgit keeps this free for the whole dental community. Thank you! 🙏
 
-<i>Sokong JomLocum: imbas QR DuitNow, sebarang jumlah. Terima kasih!</i>
+<i>Sokong LocumJom: imbas QR DuitNow, sebarang jumlah. Terima kasih!</i>
 <i>Voluntary contribution to the operator, not a tax-deductible donation.</i>`;
 
 /** Owner 8 Dec: short, direct reminder (pinned WITH notification = reaches every member; Telegram has no @all). */
-export const ONBOARD_SHORT = `📢 <b>All members: 1-minute setup</b>
+export const ONBOARD_SHORT = `📢 <b>Dental LocumJom: 1-minute setup for all members</b>
 
-Tap <b>▶️ Start JomLocum</b> below → Agree → pick your role → pick your state. Done.
+Tap <b>▶️ Start LocumJom</b> below → Agree → pick your role → pick your state. Done.
 
 🦷 Dentists &amp; DSAs: matching locum jobs by DM, apply in one tap
 🏥 Clinics: applicants sent to you privately, no phone number shown
+${SISTER_LINE}
 
 ━━━━━━━━━━
-📢 <b>Semua ahli: daftar 1 minit</b>
-Tekan <b>▶️ Start JomLocum</b> → Setuju → pilih peranan → pilih negeri. Siap.`;
+📢 <b>Dental LocumJom: daftar 1 minit untuk semua ahli</b>
+Tekan <b>▶️ Start LocumJom</b> → Setuju → pilih peranan → pilih negeri. Siap.`;
