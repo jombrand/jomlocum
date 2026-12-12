@@ -250,3 +250,47 @@ ${SISTER_LINE}
 ━━━━━━━━━━
 📢 <b>Dental LocumJom: daftar 1 minit untuk semua ahli</b>
 Tekan <b>▶️ Start LocumJom</b> → Setuju → pilih peranan → pilih negeri. Siap.`;
+
+/** Owner 12 Dec (mirrors GP 61ff359): invite to JOIN the group. Bot DMs it to admins (cron ?job=invite) → admins forward to other chats;
+ *  URL buttons survive forwarding. inviteWa = same text with plain links for WhatsApp (no buttons there). */
+export const INVITE = `🦷 <b>Join Dental LocumJom: free locum and jobs group for Malaysian dentistry</b>
+
+For dentists (GDP / specialists), dental surgery assistants (DSA) and clinic owners.
+• Locum shifts and permanent jobs, posted daily
+• Every post in one clear format: area, date, time, rate
+• Apply in one tap; your phone stays private until the clinic accepts
+• Job alerts by DM for your role and state
+• Clinics: post a job in one message, free
+
+Tap <b>👉 Join Dental LocumJom</b> below.
+
+━━━━━━━━━━
+🦷 <b>Sertai Dental LocumJom: kumpulan locum dan kerja percuma untuk pergigian Malaysia</b>
+
+Untuk doktor gigi (GDP / pakar), pembantu pembedahan pergigian (DSA) dan pemilik klinik.
+• Syif locum dan kerja tetap, setiap hari
+• Setiap iklan dalam format jelas: kawasan, tarikh, masa, kadar
+• Mohon dengan satu tekan; nombor telefon kekal peribadi sehingga klinik menerima
+• Amaran kerja melalui DM ikut peranan dan negeri
+• Klinik: iklan kerja dalam satu mesej, percuma
+
+Tekan <b>👉 Join Dental LocumJom</b> di bawah.
+
+${SISTER_LINE}`;
+
+export const inviteWa = (group: string, bot: string) => `🦷 *Join Dental LocumJom* – free locum & jobs group for Malaysian dentistry
+For dentists (GDP / specialists), dental surgery assistants (DSA) and clinic owners.
+• Locum shifts & permanent jobs, posted daily
+• Clear format: area, date, time, rate
+• Apply in one tap; phone stays private until the clinic accepts
+• Job alerts by DM for your role and state
+👉 Join: https://t.me/${group}
+🔔 Job alerts: https://t.me/${bot}?start=ob_invite
+
+🦷 *Sertai Dental LocumJom* – kumpulan locum & kerja percuma untuk pergigian Malaysia
+• Syif locum & kerja tetap setiap hari
+• Mohon satu tekan; telefon kekal peribadi
+• Amaran kerja melalui DM
+👉 Sertai: https://t.me/${group}
+
+🩺 GP / medical jobs? GP LocumJom: https://t.me/${SISTER.group}`;

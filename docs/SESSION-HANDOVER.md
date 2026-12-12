@@ -14,7 +14,7 @@ Sister product: GP / medical → repo `jombrand/jomlocum-gp` (own session). Keep
 | Latest | D-53 no admin verification (numbers self-declared → job providers) · D-54 disclaimer + privacy notice v3. Tests: 19 SQL green; Deno not run 10 Dec (no deno in container) |
 
 ## How to operate (Claude)
-- `source scripts/ops.sh` → `q "<sql>"`, `post <job>` (cron fn: tick, daily, weekly[&preview=1], backup, resume_stuck, setup&phase=…, selftest), `deploy bot api cron`.
+- `source scripts/ops.sh` → `q "<sql>"`, `post <job>` (cron fn: tick, daily, weekly[&preview=1], backup, resume_stuck, setup&phase=…, selftest, invite = join invite to admin DMs), `deploy bot api cron`.
 - Supabase token = environment network secret on `api.supabase.com` (never in code/chat).
 - `./scripts/test_all.sh` before every deploy (`service postgresql start` if down).
 - Owner rules: ask before prod deploys, live-group posts, bulk deletes, real member data. Pushing `web/**` to main = prod web deploy.
