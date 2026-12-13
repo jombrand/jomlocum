@@ -30,7 +30,7 @@ export const JOIN_ROLES = [
   { key: "clinic", label: "🏥 Clinic owner / manager" },
   { key: "student", label: "🎓 Dental student / GAP" },
   { key: "supplier", label: "📦 Supplier / event organiser" },
-  { key: "other", label: "🚫 None of these" },
+  { key: "new_dsa", label: "🌱 New to DSA" },
 ] as const;
 
 const EMOJI = ["🦷", "🪥", "🍎", "🚗", "🐟", "⚽", "🎸", "🌵"];
