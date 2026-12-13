@@ -175,8 +175,8 @@ Contact: Dr Lim 012-345 6789`));
 
   // 8b. D-57 strikes: 3 strikes → admin decides (no auto ban); Extend → one final chance, silent; next breach → automatic ban
   const striker = user(4002, "Bob");
-  const bad = (i: number) => groupMsg(striker, 10, `Need dentist, patient name Ahmad case ${i}`);
-  for (let i = 0; i < 3; i++) await handleUpdate(ctx, bad(i));
+  const badMsg = (i: number) => groupMsg(striker, 10, `Need dentist, patient name Ahmad case ${i}`);
+  for (let i = 0; i < 3; i++) await handleUpdate(ctx, badMsg(i));
   assert(!calls.some((c) => c.method === "banChatMember" && c.body.user_id === striker.id), "3 strikes do not ban by themselves");
   const rev = lastTo(calls, ADMIN)!;
   assert(rev.body.text.includes("3 strikes"), "admin review DM");
@@ -185,7 +185,7 @@ Contact: Dr Lim 012-345 6789`));
   await handleUpdate(ctx, cb(user(ADMIN, "Ame"), `adm:sx:${striker.id}`, 77));
   assert(calls.slice(before).every((c) => !(c.method === "sendMessage" && c.body.chat_id === striker.id)), "no message to the member on extension");
   assertEquals((await sql`select final_chance from profiles where tg_user_id = ${striker.id}`)[0].final_chance, true);
-  await handleUpdate(ctx, bad(9));
+  await handleUpdate(ctx, badMsg(9));
   const fban = calls.find((c) => c.method === "banChatMember" && c.body.user_id === striker.id);
   assert(fban && fban.body.revoke_messages === true, "breach on the final chance bans automatically");
   const striker2 = user(4003, "Cara");

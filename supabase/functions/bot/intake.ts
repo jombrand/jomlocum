@@ -1,6 +1,6 @@
 // ✍️ Post Locum Job Listings intake: member posts any format → moderate → card in the right topic → raw deleted → poster told.
 // INTAKE_DRY_RUN=true → classify + log only (Phase B gate: ≥90% field accuracy before going live).
-import { moderateListing, isSpamMessage } from "../_shared/moderate.ts";
+import { moderateListing, isSpamMessage, prefilter } from "../_shared/moderate.ts";
 import { R_REPLY, FIELD_PROMPT, NOTICE_VERSION, RATE_HINT } from "../_shared/copy.ts";
 import { esc, renderCard } from "../_shared/card.ts";
 import { kb } from "../_shared/tg.ts";
@@ -219,8 +219,8 @@ export async function guardGroupMessage(ctx: Ctx, msg: Msg) {
   const code = isSpamMessage(text);
   await ctx.tg.del(ctx.env.TG_GROUP_ID, msg.message_id);
   const p = await upsertTgProfile(ctx, msg.from);
-  if (code === "R2") return await spamBan(ctx, p, "spam / unsolicited message (R2)", text);
-  if (code && (await strike(ctx, p, code, text)) === "banned") return;
+  if (code === "R2") return await spamBan(ctx, p, "spam / unsolicited message (R2)", prefilter(text).redacted);
+  if (code && (await strike(ctx, p, code, prefilter(text).redacted)) === "banned") return;
   if (p.tg_started_bot) {
     await ctx.tg.send(Number(p.tg_user_id), code ? R_REPLY[code] : "Please post locum jobs in ✍️ Post Locum Job Listings, hiring ads in 💼 Post Hiring Ads, your availability in 🙋 Available to Work, or send them to me here. Other topics are bot-only so members can browse easily.");
   } else if (!code) await nudgeInGroup(ctx, msg);
