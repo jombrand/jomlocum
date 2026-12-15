@@ -36,7 +36,7 @@ async function relation(ctx: Ctx, profileId: string, appId: string) {
   if (!r) return null;
   const role = profileId === r.poster_id ? "poster" : profileId === r.applicant_id ? "applicant" : null;
   if (!role) return null;
-  return { ...r, role: role as "poster" | "applicant", subjectId: (role === "poster" ? r.applicant_id : r.poster_id) as string };
+  return { ref: r.ref as string, listing_id: r.listing_id as string, app_id: r.app_id as string, role: role as "poster" | "applicant", subjectId: (role === "poster" ? r.applicant_id : r.poster_id) as string };
 }
 
 // ───────── member side ─────────

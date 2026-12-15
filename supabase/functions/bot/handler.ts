@@ -106,7 +106,7 @@ async function onPrivate(ctx: Ctx, msg: Any) {
   {
     const st0 = await getStep(ctx, tgId);
     if (st0?.step === "feedback" && !(text.startsWith("/") && text !== "/feedback")) return await onFeedbackMessage(ctx, p, msg);
-    if ((st0?.step === "report" || st0?.step === "rf_reply") && !text.startsWith("/")) return await onReportStep(ctx, p, msg, st0);   // D-58
+    if ((st0?.step === "report" || st0?.step === "rf_reply") && !text.startsWith("/")) { await onReportStep(ctx, p, msg, st0); return; }   // D-58
     if (st0?.step === "fb_reply" && text && !text.startsWith("/") && ctx.env.TG_ADMIN_IDS.includes(tgId)) return await onAdminReply(ctx, tgId, st0.data.id, text);
     if (st0?.step === "fill_why" && text && !text.startsWith("/")) {   // D-52 optional "what would have helped?" (valid 24 h)
       const [fresh] = await ctx.sql`delete from bot_state where tg_user_id = ${tgId} and updated_at > now() - interval '24 hours' returning 1`;
@@ -134,7 +134,7 @@ async function onPrivate(ctx: Ctx, msg: Any) {
       case "/privacy": return await privacyView(ctx, p);
       case "/cv": return await cvView(ctx, p);
       case "/feedback": case "/support": return await startFeedback(ctx, p);
-      case "/report": return await reportStart(ctx, p);   // D-58
+      case "/report": await reportStart(ctx, p); return;   // D-58
       case "/event": return void await ctx.tg.send(tgId, "Submit a dental event (CPD, course, talk, exhibition). Our admin approves it before it appears in 📅 Dental Events.",
         { reply_markup: kb([[{ text: "📅 Submit an event", web_app: `${ctx.env.WEB_URL}/#/events/new` }]]) });
       case "/cancel": await clearStep(ctx, tgId); return void await ctx.tg.send(tgId, "Cancelled.", { reply_markup: MENU(ctx.env) });

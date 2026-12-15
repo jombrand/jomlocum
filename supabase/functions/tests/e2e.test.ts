@@ -370,9 +370,9 @@ APC valid until: 31/12/2027`));
   assert(now, "'Post now' offered at admin's decision");
   calls.length = 0;
   await handleUpdate(ctx, cb(adm, `adm:rfn:${rfId}`, 91));
-  const posted = calls.find((c) => c.method === "sendMessage" && c.body.chat_id === GROUP);
-  assert(posted?.body.text.includes("Community notice"), "notice posted to group");
-  assert(!/\d{9,}/.test(posted!.body.text), "notice has no phone numbers");
+  const noticeMsg = calls.find((c) => c.method === "sendMessage" && c.body.chat_id === GROUP);
+  assert(noticeMsg?.body.text.includes("Community notice"), "notice posted to group");
+  assert(!/\d{9,}/.test(noticeMsg!.body.text), "notice has no phone numbers");
   await handleUpdate(ctx, cb(adm, `adm:rfl:${rfId}`, 91));   // lift so later tests are unaffected
 
   // 12. Web API: auth via initData → public search (no PII) → post via form → apply → alerts
