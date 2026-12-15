@@ -223,7 +223,7 @@ async function onCvUpload(ctx: Ctx, p: Profile, d: Any) {
   // CV added right after applying → send it to that poster now (if reachable), with the decision buttons.
   const [a] = await ctx.sql`select a.id, a.status, l.ref, po.tg_user_id po_tg, po.tg_started_bot po_ok from applications a
       join listings l on l.id = a.listing_id join profiles po on po.id = l.poster_id where a.id = ${st.data.app_id}`;
-  if (!a?.po_ok || !["applied", "shortlisted"].includes(a.status)) return;
+  if (!a?.po_ok || !["applied", "shortlisted"].includes(a.status)) return void await ending;
   await ctx.tg.doc(Number(a.po_tg), d.file_id, `📄 CV added by ${esc(p.display_name ?? "the applicant")} for <b>${a.ref}</b>\nConfidential: use only to assess this application.`,
     { reply_markup: kb([[{ text: "✅ Accept", data: `acc:${a.id}` }, { text: "❌ Decline", data: `dec:${a.id}` }]]) });
   await ending;
