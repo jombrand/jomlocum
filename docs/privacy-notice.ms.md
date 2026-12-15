@@ -14,6 +14,8 @@ Version 2026-12-v3 · Data user: Simple Complex Ventures · DPO: Ame (contact vi
 
 **Tanggungjawab anda.** Iklan, profil dan nombor pendaftaran (MDC, APC, sijil DSA, SSM, KKM) diberikan oleh ahli dan tidak disemak oleh LocumJom. Sebelum sebarang urusan, pemberi kerja mesti menyemak pendaftaran dan kesesuaian pemohon, dan pemohon mesti menyemak kerja dan klinik tersebut. LocumJom hanyalah papan notis dan tidak bertanggungjawab atas maklumat yang salah, mengelirukan atau palsu daripada pengguna, pemohon atau pemberi kerja, atau atas sebarang urusan antara mereka.
 
+**Laporan dan notis komuniti.** Pemberi kerja dan pemohon boleh melaporkan satu sama lain melalui bot. Admin menyemak laporan, ahli yang dilaporkan boleh membalas dalam 24 jam, dan pelanggaran yang disahkan boleh membawa kepada larangan atau sekatan. Nama ahli, sebab dan rujukan kerja kemudian boleh diterbitkan sebagai notis komuniti dalam topik Feedback & Support selama 12 bulan supaya ahli lain berwaspada (asas sah: kepentingan sah untuk keselamatan ahli; laporan tidak diterbitkan tanpa pengesahan admin). Notis tidak mengandungi nombor telefon atau data pesakit. Untuk rayuan atau pemadaman, hantar /feedback.
+
 **Kami tidak sekali-kali** mengumpul data pesakit, menjual data anda, atau memaparkan nombor telefon anda kepada umum.
 
 **Penyimpanan.** Draf 48 jam; iklan dan permohonan selagi akaun anda aktif; rekod persetujuan disimpan sebagai bukti undang-undang selepas pemadaman.

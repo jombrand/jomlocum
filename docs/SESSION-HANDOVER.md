@@ -11,7 +11,7 @@ Sister product: GP / medical → repo `jombrand/jomlocum-gp` (own session). Keep
 | Supabase | project `zrfgvwlnnnfthlpajldr` (Tokyo, free tier) · functions bot / api / cron |
 | Admins | 45819230 (owner) · 1988855091 (anis) |
 | Cron | jl-tick */15 · jl-daily 01:00 MYT · jl-weekly Mon 09:00 MYT · jl-housekeeping Sun · jl-backup 1st of month |
-| Latest | D-57 strike review + instant spam ban (code ready, deploy pending owner OK 13 Dec) · D-53 no admin verification (numbers self-declared → job providers) · D-54 disclaimer + privacy notice v3. Tests: 19 SQL green; Deno not run 10 Dec (no deno in container) |
+| Latest | D-58 two-way reports + community notices (code+tests ready, NOT deployed; needs migration 0022 + deploy bot/api/cron + setup&phase=group; Deno e2e unrun here) · D-57 strike review + instant spam ban (code ready, deploy pending owner OK 13 Dec) · D-53 no admin verification (numbers self-declared → job providers) · D-54 disclaimer + privacy notice v3. Tests: 19 SQL green; Deno not run 10 Dec (no deno in container) |
 
 ## How to operate (Claude)
 - `source scripts/ops.sh` → `q "<sql>"`, `post <job>` (cron fn: tick, daily, weekly[&preview=1], backup, resume_stuck, setup&phase=…, selftest, invite = join invite to admin DMs), `deploy bot api cron`.

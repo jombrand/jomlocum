@@ -70,7 +70,7 @@ export async function runSetup(tg: Tg, sql: Sql, o: SetupOpts) {
   const commands = [
     { command: "jobs", description: "🔎 Find jobs" }, { command: "alerts", description: "🔔 Job alerts" },
     { command: "post", description: "✍️ Post a job" }, { command: "my", description: "📋 My listings" },
-    { command: "profile", description: "👤 My profile" }, { command: "event", description: "📅 Submit a dental event" },
+    { command: "profile", description: "👤 My profile" }, { command: "event", description: "📅 Submit a dental event" }, { command: "report", description: "🚩 Report a problem" },
     { command: "privacy", description: "🔐 Privacy, export, delete" }, { command: "feedback", description: "💬 Feedback & support (private)" }, { command: "help", description: "Menu" },
   ];
   await tg.call("setMyCommands", { commands, scope: { type: "all_private_chats" } });

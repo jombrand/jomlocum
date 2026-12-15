@@ -5,6 +5,7 @@
 //  ?job=weekly (Mon 01:00 UTC = 09:00 MYT): jobs digest in group, stats DM to admins, resume stuck members (D-52); &preview=1 = admins only
 //  ?job=backup (1st of month 18:00 UTC): public tables → gzipped JSON in private bucket "backups" (D-51)
 import { expireJoins } from "../bot/members.ts";
+import { runReportTick } from "../bot/reports.ts";
 import { runBackfillMove } from "./backfill_move.ts";
 import { runBackfillCards } from "./backfill_cards.ts";
 import { resumeStuck } from "./resume_stuck.ts";
@@ -66,6 +67,7 @@ export async function runTick(ctx: Ctx) {
   for (const d of dirty) await syncCard(ctx, d.ref);
   const alerts = await flushAlerts(ctx, 300);
   const joinsExpired = await expireJoins(ctx);
+  try { await runReportTick(ctx); } catch (e) { console.error("report tick", e); }   // D-58: scheduled notices, reply deadlines, 12-month expiry
   // drafts the poster never finished: cancel after 48 h (no card exists, nothing to edit)
   await ctx.sql`update listings set status = 'cancelled' where status = 'draft' and created_at < now() - interval '48 hours'`;
   const trash = await ctx.sql`delete from tg_cleanup where delete_after < now() returning chat_id, message_id`;
@@ -80,7 +82,7 @@ export async function runTick(ctx: Ctx) {
            < (now() at time zone 'Asia/Kuala_Lumpur')::date
      limit 50`;
   for (const a of due) {
-    const stars = () => kb([[1, 2, 3, 4, 5].map((n) => ({ text: `${n}⭐`, data: `rv:${a.id}:${n}` }))]);
+    const stars = () => kb([[1, 2, 3, 4, 5].map((n) => ({ text: `${n}⭐`, data: `rv:${a.id}:${n}` })), [{ text: "🚩 Report a problem", data: `rp:s:${a.id}` }]]);
     if (a.ap_ok) await ctx.tg.send(Number(a.ap_tg), `How was your locum for <b>${a.ref}</b>? Rate the clinic:`, { reply_markup: stars() });
     if (a.po_ok) await ctx.tg.send(Number(a.po_tg), `How was the locum for <b>${a.ref}</b>? Rate them:`, { reply_markup: stars() });
     await ctx.sql`update applications set review_prompted_at = now() where id = ${a.id}`;

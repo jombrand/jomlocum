@@ -14,6 +14,8 @@ Version 2026-12-v3 · Data user: Simple Complex Ventures · DPO: Ame (contact vi
 
 **Your responsibility.** Listings, profiles and registration numbers (MDC, APC, DSA certificate, SSM, KKM) come from members and are not checked by LocumJom. Before any engagement, the job provider must verify the applicant's registration and suitability, and the applicant must check the job and the clinic. LocumJom is a notice board only and is not liable for wrong, misleading or false information from users, applicants or job providers, or for any arrangement between them.
 
+**Reports and community notices.** Job providers and applicants can report each other through the bot. Admins review the report, the reported member can reply within 24 hours, and a confirmed breach may lead to a ban or restriction. The member's name, the reason and the job reference may then be published as a community notice in the group's Feedback & Support topic for 12 months, so other members can take care (legal basis: legitimate interest in member safety; reports are never published without admin confirmation). Notices contain no phone numbers or patient data. To appeal or request removal, send /feedback.
+
 **We never** collect patient data, sell your data, or show your phone number publicly.
 
 **Retention.** Drafts 48 h; listings and applications while your account is active; consent records kept as legal evidence after deletion.
