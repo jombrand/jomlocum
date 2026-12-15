@@ -122,7 +122,8 @@ Contact: Dr Lim 012-345 6789`));
   await handleUpdate(ctx, dm(dr, "", { document: { file_id: "EXE1", file_name: "x.exe", mime_type: "application/x-msdownload", file_size: 10 } }));
   assert(lastTo(calls, dr.id)!.body.text.includes("PDF, Word"), "non-CV file rejected");
   await handleUpdate(ctx, dm(dr, "", { document: { file_id: "CVPDF1", file_name: "dr_cv.pdf", mime_type: "application/pdf", file_size: 120000 } }));
-  assert(lastTo(calls, dr.id)!.body.text.includes("CV saved"), "CV saved");
+  assert(calls.some((c) => c.body.chat_id === dr.id && String(c.body.text).includes("CV saved")), "CV saved");
+  assert(calls.some((c) => c.body.chat_id === dr.id && String(c.body.text).includes("Application complete") && String(c.body.text).includes("job poster has been")), "end reply confirms application + poster informed");
   const [cvp] = await sql`select cv_file_id from profiles where tg_user_id = ${dr.id}`;
   assertEquals(cvp.cv_file_id, "CVPDF1");
 

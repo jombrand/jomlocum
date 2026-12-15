@@ -4,7 +4,7 @@ import { handleUpdate } from "./handler.ts";
 
 Deno.serve(async (req) => {
   const ctx = runtime();
-  if (req.method !== "POST") return new Response("ok");
+  if (req.method !== "POST") { await ctx.sql`select 1`.catch(() => {}); return new Response("ok"); }   // GET = keep-warm ping (isolate + DB connection)
   if (req.headers.get("x-telegram-bot-api-secret-token") !== ctx.env.TG_WEBHOOK_SECRET) return new Response("forbidden", { status: 403 });
   const update = await req.json();
   const work = handleUpdate(ctx, update);

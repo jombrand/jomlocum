@@ -215,17 +215,18 @@ async function onCvUpload(ctx: Ctx, p: Profile, d: Any) {
   const name = String(d.file_name ?? "CV").slice(0, 120);
   await ctx.sql`update profiles set cv_file_id = ${d.file_id}, cv_file_name = ${name}, cv_mime = ${d.mime_type}, cv_uploaded_at = now() where id = ${p.id}`;
   await ctx.tg.send(tgId, CV_SAVED, { reply_markup: MENU(ctx.env) });
-  await askOptIns(ctx, p);
   const st = await getStep(ctx, tgId);
-  if (st?.step !== "cv") return;
-  await clearStep(ctx, tgId);
-  if (!st.data.app_id) return;
+  const applyRef = st?.step === "cv" ? st.data.ref : undefined;
+  if (st?.step === "cv") await clearStep(ctx, tgId);
+  const ending = askOptIns(ctx, p, applyRef);
+  if (st?.step !== "cv" || !st.data.app_id) return void await ending;
   // CV added right after applying → send it to that poster now (if reachable), with the decision buttons.
   const [a] = await ctx.sql`select a.id, a.status, l.ref, po.tg_user_id po_tg, po.tg_started_bot po_ok from applications a
       join listings l on l.id = a.listing_id join profiles po on po.id = l.poster_id where a.id = ${st.data.app_id}`;
   if (!a?.po_ok || !["applied", "shortlisted"].includes(a.status)) return;
   await ctx.tg.doc(Number(a.po_tg), d.file_id, `📄 CV added by ${esc(p.display_name ?? "the applicant")} for <b>${a.ref}</b>\nConfidential: use only to assess this application.`,
     { reply_markup: kb([[{ text: "✅ Accept", data: `acc:${a.id}` }, { text: "❌ Decline", data: `dec:${a.id}` }]]) });
+  await ending;
 }
 
 /** APC expiry from free text: 31/12/2026 · 31-12-26 · 12/2026 · Dec 2026 → ISO date (month-only = last day of month). */
@@ -333,14 +334,49 @@ async function statePicker(ctx: Ctx, chat: number, text: string, data: (id: numb
 }
 
 /** Optional opt-ins, asked once (skipped while someone is mid-task; asked after their CV step instead). */
-async function askOptIns(ctx: Ctx, p: Profile) {
-  const [had] = await ctx.sql`select 1 from consent_log where profile_id = ${p.id} and purpose <> 'platform_use' limit 1`;
-  const [asked] = await ctx.sql`select 1 from audit_log where actor = ${"tg:" + p.tg_user_id} and action = 'optins_asked' limit 1`;
-  if (had || asked) return;
+async function askOptIns(ctx: Ctx, p: Profile, ref?: string) {
+  const [[had], [asked]] = await Promise.all([
+    ctx.sql`select 1 from consent_log where profile_id = ${p.id} and purpose <> 'platform_use' limit 1`,
+    ctx.sql`select 1 from audit_log where actor = ${"tg:" + p.tg_user_id} and action = 'optins_asked' limit 1`]);
+  if (had || asked) return await finishApplication(ctx, p, ref);
   await ctx.sql`insert into audit_log (actor, action, entity, entity_id) values (${"tg:" + p.tg_user_id}, 'optins_asked', 'profile', ${p.id})`;
-  await ctx.tg.send(Number(p.tg_user_id), "Optional (change any time in /privacy). Default is off:", { reply_markup: kb([
-    [{ text: "📣 Send me dental event & offer news", data: "c:marketing:y" }],
-    [{ text: "🤝 Share my name, role & area with dental suppliers", data: "c:third_party_sharing:y" }]]) });
+  await ctx.tg.send(Number(p.tg_user_id), "Optional (change any time in /privacy). Default is off:", { reply_markup: optInKb(ref, new Set()) });
+}
+
+/** Opt-in buttons: each tap is recorded and ticked; the last button always finishes. */
+function optInKb(ref: string | undefined, done: Set<string>) {
+  const r = ref ?? "-";
+  return kb([
+    [{ text: `${done.has("marketing") ? "✅ " : "📣 "}Send me dental event & offer news`, data: `oi:marketing:${r}` }],
+    [{ text: `${done.has("third_party_sharing") ? "✅ " : "🤝 "}Share my name, role & area with dental suppliers`, data: `oi:third_party_sharing:${r}` }],
+    [{ text: done.size ? "✅ Done — finish application" : "⏭ Skip — finish application", data: `oi:done:${r}` }]]);
+}
+
+async function onOptIn(ctx: Ctx, p: Profile, cq: Any, what: string, r: string) {
+  const ref = r === "-" ? undefined : r;
+  const tgId = Number(p.tg_user_id);
+  if (what === "done") {
+    await ctx.tg.edit(tgId, cq.message.message_id, "Optional (change any time in /privacy).\n→ Done");
+    return await finishApplication(ctx, p, ref);
+  }
+  if (!["marketing", "third_party_sharing"].includes(what)) return;
+  await recordConsent(ctx, p.id, what, true, "telegram", NOTICE_VERSION);
+  const rows = await ctx.sql`select distinct purpose from consent_current where profile_id = ${p.id} and purpose <> 'platform_use' and granted`;
+  await ctx.tg.edit(tgId, cq.message.message_id, "Optional (change any time in /privacy). Saved ✅", { reply_markup: optInKb(ref, new Set(rows.map((x) => x.purpose as string))) });
+}
+
+/** Last step after applying: CV and opt-ins are done (or skipped). */
+async function afterApply(ctx: Ctx, p: Profile, ref?: string) { await askOptIns(ctx, p, ref); }
+
+/** End of the apply flow: confirm that the application is in and the poster has been told. */
+async function finishApplication(ctx: Ctx, p: Profile, ref?: string) {
+  const tgId = Number(p.tg_user_id);
+  if (!ref) return void await ctx.tg.send(tgId, "👍 All set.", { reply_markup: MENU(ctx.env) });
+  const [a] = await ctx.sql`select l.clinic_name, l.status, po.tg_started_bot po_ok from applications a join listings l on l.id = a.listing_id join profiles po on po.id = l.poster_id
+      where a.applicant_id = ${p.id} and l.ref = ${ref} order by a.created_at desc limit 1`;
+  if (!a) return void await ctx.tg.send(tgId, "👍 All set.", { reply_markup: MENU(ctx.env) });
+  await ctx.tg.send(tgId, `🎉 <b>Application complete</b>\nYou applied to <b>${ref}</b>${a.clinic_name ? ` · ${esc(a.clinic_name)}` : ""}.\n${a.po_ok ? "The job poster has been informed." : "The job poster has been notified in the group."} We'll message you here as soon as they respond. Track it in 📋 My Jobs.`,
+    { reply_markup: MENU(ctx.env) });
 }
 
 async function onHomeState(ctx: Ctx, p: Profile, cq: Any, stateId: number) {
@@ -427,16 +463,20 @@ async function startApply(ctx: Ctx, p: Profile, ref: string) {
       { reply_markup: { keyboard: [[{ text: "📞 Share my number", request_contact: true }]], resize_keyboard: true, one_time_keyboard: true } });
   }
   try {
-    const { id: appId, delivered } = await applyToListing(ctx, ref, p);
-    await ctx.tg.send(tgId, delivered
-      ? `✅ Sent to the poster of <b>${ref}</b>.\nIf they accept, you'll get their contact here.`
-      : `✅ Applied to <b>${ref}</b>.\nThe poster hasn't connected to this bot yet, so we've notified them in the group. If they accept, you'll get their contact here.`,
-      { reply_markup: MENU(ctx.env) });
-    if (p.cv_file_id) await ctx.tg.send(tgId, `📄 Your saved CV (${esc(p.cv_file_name ?? "file")}) is attached to this application.`);
-    else {
-      await setStep(ctx, tgId, "cv", { ref, app_id: appId });
-      await ctx.tg.send(tgId, CV_PROMPT, { reply_markup: kb([[{ text: "⏭ Skip for now", data: "cv:skip" }]]) });
-    }
+    // The applicant hears back as soon as the application is saved; the poster's DM goes out in parallel (no waiting on it).
+    await applyToListing(ctx, ref, p, undefined, undefined, async (appId, posterReachable) => {
+      await ctx.tg.send(tgId, posterReachable
+        ? `✅ Sent to the poster of <b>${ref}</b>.\nIf they accept, you'll get their contact here.`
+        : `✅ Applied to <b>${ref}</b>.\nThe poster hasn't connected to this bot yet, so we've notified them in the group. If they accept, you'll get their contact here.`,
+        { reply_markup: MENU(ctx.env) });
+      if (p.cv_file_id) {
+        await ctx.tg.send(tgId, `📄 Your saved CV (${esc(p.cv_file_name ?? "file")}) is attached to this application.`);
+        await afterApply(ctx, p, ref);
+      } else {
+        await setStep(ctx, tgId, "cv", { ref, app_id: appId });
+        await ctx.tg.send(tgId, CV_PROMPT, { reply_markup: kb([[{ text: "⏭ Skip for now", data: "cv:skip" }]]) });
+      }
+    });
   } catch (e) {
     await ctx.tg.send(tgId, esc(friendly(e)));
   }
@@ -655,11 +695,13 @@ async function onCallback(ctx: Ctx, cq: Any) {
   const data: string = cq.data ?? "";
   const parts = data.split(":");
   if (parts[0] === "j") { await onJoinCallback(ctx, cq, parts); return void await ctx.tg.answer(cq.id); }
+  const answered = ctx.tg.answer(cq.id);   // stop the button spinner at once; the DB lookup runs alongside
   const p = await upsertTgProfile(ctx, cq.from, cq.message?.chat?.type === "private");
   const chat = cq.from.id;
-  await ctx.tg.answer(cq.id);
+  await answered;
   if (p.banned_at) return;
   switch (parts[0]) {
+    case "oi": return await onOptIn(ctx, p, cq, parts[1], parts[2] ?? "-");
     case "c": return await onConsent(ctx, p, cq, parts[1], parts[2] === "y");
     case "pr": return await onPostRole(ctx, p, cq, parts[1]);
     case "rp": return await onReportCallback(ctx, p, cq, parts);   // D-58 reports
@@ -697,7 +739,12 @@ async function onCallback(ctx: Ctx, cq: Any) {
       return await onDsaExp(ctx, p, Number(parts[1]), parts[2]);
     }
     case "cv":
-      if (parts[1] === "skip") { await clearStep(ctx, chat); await ctx.tg.send(chat, "No problem. You can add a CV any time with /cv.", { reply_markup: MENU(ctx.env) }); return void await askOptIns(ctx, p); }
+      if (parts[1] === "skip") {
+        const st = await getStep(ctx, chat);
+        await clearStep(ctx, chat);
+        await ctx.tg.send(chat, "No problem. You can add a CV any time with /cv.", { reply_markup: MENU(ctx.env) });
+        return void await askOptIns(ctx, p, st?.step === "cv" ? st.data.ref : undefined);
+      }
       if (parts[1] === "del") {
         await ctx.sql`update profiles set cv_file_id = null, cv_file_name = null, cv_mime = null, cv_uploaded_at = null where id = ${p.id}`;
         await audit(ctx, String(chat), "cv_delete", "profile", p.id);

@@ -200,7 +200,8 @@ const DOW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"], MON = ["Jan", "Fe
 export const fmtDay = (iso: string) => { const d = new Date(`${iso}T00:00:00Z`); return `${DOW[d.getUTCDay()]} ${d.getUTCDate()} ${MON[d.getUTCMonth()]}`; };
 
 /** slotDate (D-49): apply for one date of a multi-date listing (web card per date); omitted = whole listing. */
-export async function applyToListing(ctx: Ctx, ref: string, applicant: Profile, message?: string, slotDate?: string): Promise<{ id: string; delivered: boolean }> {
+export async function applyToListing(ctx: Ctx, ref: string, applicant: Profile, message?: string, slotDate?: string,
+    onSaved?: (appId: string, posterReachable: boolean) => Promise<void>): Promise<{ id: string; delivered: boolean }> {
   const [l] = await ctx.sql`select id, poster_id, kind, tg_message_id, tg_thread_id, applicant_nudged_at from listings where ref = ${ref}`;
   if (!l) throw Object.assign(new Error("Listing not found."), { code: "P0001" });
   const [a] = await ctx.sql`insert into applications (listing_id, applicant_id, message, slot_date) values (${l.id}, ${applicant.id}, ${message ?? null}, ${slotDate ?? null})
@@ -208,6 +209,8 @@ export async function applyToListing(ctx: Ctx, ref: string, applicant: Profile, 
   if (!a) throw Object.assign(new Error(slotDate ? `You have already applied for ${fmtDay(slotDate)}.` : "You have already applied to this listing."), { code: "P0001" });
   const [poster] = await ctx.sql`select tg_user_id, tg_started_bot, display_name from profiles where id = ${l.poster_id}`;
   const summary = applicantSummary(applicant);
+  const early = onSaved?.(a.id, !!poster?.tg_started_bot);   // applicant gets their reply now, in parallel with the poster's DM
+  early?.catch(() => {});
   let delivered = false;
   if (poster?.tg_started_bot) {
     const r = await ctx.tg.send(Number(poster.tg_user_id),
@@ -230,6 +233,7 @@ export async function applyToListing(ctx: Ctx, ref: string, applicant: Profile, 
       await scheduleDelete(ctx, ctx.env.TG_GROUP_ID, r.result.message_id, 12 * 3600);
     }
   }
+  await early;
   return { id: a.id, delivered };
 }
 
