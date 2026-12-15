@@ -254,6 +254,7 @@ async function requireOnboarded(ctx: Ctx, p: Profile): Promise<boolean> {
 async function onStart(ctx: Ctx, p: Profile, payload: string) {
   const tgId = Number(p.tg_user_id);
   if (payload === "fb") return await startFeedback(ctx, p);   // feedback never waits for sign-up (stuck people must be able to report it)
+  if (payload === "rep") return await reportStart(ctx, p);   // D-58: from the Feedback & Support pin
   if (payload === "pr") {   // D-45/46: job post held in the group → confirm role / add clinic details, then it goes live
     const st = await getStep(ctx, tgId);
     const held = st?.step === "post_role" ? st.data : undefined;

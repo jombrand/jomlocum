@@ -193,7 +193,7 @@ export async function runSetup(tg: Tg, sql: Sql, o: SetupOpts) {
     }
     const bot = (out.bot as { username?: string } | undefined)?.username ?? "JomLocumBot";
     await pin("feedback", FEEDBACK_PIN.replace("{bot}", bot), fid,
-      { inline_keyboard: [[{ text: "💬 Send feedback privately", url: `https://t.me/${bot}?start=fb` }]] });
+      { inline_keyboard: [[{ text: "💬 Send feedback privately", url: `https://t.me/${bot}?start=fb` }], [{ text: "🚩 Report a member", url: `https://t.me/${bot}?start=rep` }]] });
     log.push("✔ feedback + support pinned");
   }
   log.push("✔ rules + how-to pinned");

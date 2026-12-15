@@ -222,7 +222,10 @@ Found an error, have a suggestion, or need help? Tap the button below and write 
 
 Please don't DM admins directly. Using this button means every message is tracked and answered.
 
-<i>Mesej anda dihantar secara peribadi kepada admin melalui bot. Hanya anda dan admin boleh melihatnya.</i>`;
+🚩 <b>Report a member</b>
+Applied for or posted a job and something went wrong? Job posters can report applicants (no-show, false APC or experience, abuse). Applicants can report job posters (false advertising, unpaid or late payment, abuse). Tap <b>🚩 Report a member</b>, or use <b>My jobs</b> on the web app. Admins review every report privately, and the other person gets a chance to reply. Confirmed breaches may lead to a ban or restriction and a community notice in this topic.
+
+<i>Mesej anda dihantar secara peribadi kepada admin melalui bot. Hanya anda dan admin boleh melihatnya. Untuk melaporkan ahli (tidak hadir, iklan palsu, tidak bayar), tekan 🚩 Report a member.</i>`;
 
 export const FEEDBACK_ASK = `💬 <b>Write your feedback</b>
 Type your message: an error, a suggestion or a question. A screenshot is welcome (send it as a photo with a caption).

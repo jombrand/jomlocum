@@ -16,7 +16,7 @@ type Any = any;
 const CAT_LABEL: Record<string, string> = {
   no_show: "No-show", late_payment: "Did not pay / paid late", misrepresentation: "False information / advertising", harassment: "Abusive conduct", other: "Other",
 };
-const CODE_CAT: Record<string, string> = { ns: "no_show", lp: "late_payment", mr: "misrepresentation", hr: "harassment", ot: "other" };
+export const CODE_CAT: Record<string, string> = { ns: "no_show", lp: "late_payment", mr: "misrepresentation", hr: "harassment", ot: "other" };
 const reasonsFor = (role: "poster" | "applicant") => role === "poster"
   ? [["ns", "🚫 No-show"], ["mr", "📝 False information (APC / experience)"], ["hr", "😡 Rude or abusive"], ["ot", "❓ Other"]]
   : [["lp", "💸 Did not pay / paid late"], ["mr", "📢 False advertising (rate, hours, place)"], ["hr", "😡 Rude or abusive"], ["ot", "❓ Other"]];
@@ -102,19 +102,29 @@ export async function onReportStep(ctx: Ctx, p: Profile, msg: Any, st: { step: s
   }
 
   // new report
-  const rel = await relation(ctx, p.id, st.data.appId);
-  if (!rel) { await ctx.sql`delete from bot_state where tg_user_id = ${tgId}`; return void await ctx.tg.send(tgId, "You can report only a person you had an application with."); }
-  const [{ n }] = await ctx.sql`select count(*)::int n from risk_flags where reporter_id = ${p.id} and created_at > now() - interval '30 days'`;
-  if (n >= 5) { await ctx.sql`delete from bot_state where tg_user_id = ${tgId}`; return void await ctx.tg.send(tgId, "You have sent several reports this month. Please use /feedback for anything else."); }
-  const [f] = await ctx.sql`insert into feedback (profile_id, tg_user_id, text, photo_file_id, kind) values (${p.id}, ${tgId}, ${text || null}, ${photo}, 'report') returning id`;
-  const [rf] = await ctx.sql`insert into risk_flags (subject_profile_id, reporter_id, category, evidence, listing_id, application_id, feedback_id)
-      values (${rel.subjectId}, ${p.id}, ${st.data.cat}, ${text || "(screenshot only)"}, ${rel.listing_id}, ${rel.app_id}, ${f.id})
-      on conflict do nothing returning id, ref`;
+  const r = await submitReport(ctx, p, st.data.appId, st.data.cat, text, photo);
   await ctx.sql`delete from bot_state where tg_user_id = ${tgId}`;
-  if (!rf) { await ctx.sql`delete from feedback where id = ${f.id}`; return void await ctx.tg.send(tgId, "You have already reported this person for this job. The admins have it."); }
-  await audit(ctx, p.id, "report", "risk_flag", rf.id, { category: st.data.cat, role: rel.role });
-  await ctx.tg.send(tgId, `🚩 Report <b>${rf.ref}</b> sent privately to the admins. We review every report, and the other person may be asked for their side. We'll message you here. Thank you for helping keep the group safe.`);
+  await ctx.tg.send(tgId, r.ok ? `🚩 Report <b>${r.ref}</b> sent privately to the admins. We review every report, and the other person may be asked for their side. We'll message you here. Thank you for helping keep the group safe.` : r.msg);
+}
+
+/** Shared by the bot and the web API. cat = category (no_show | late_payment | …). */
+export async function submitReport(ctx: Ctx, p: Profile, appId: string, cat: string, text: string, photo: string | null = null):
+    Promise<{ ok: true; ref: string } | { ok: false; msg: string }> {
+  if (!Object.values(CODE_CAT).includes(cat)) return { ok: false, msg: "Unknown report type." };
+  if (!text.trim() && !photo) return { ok: false, msg: "Please describe what happened." };
+  if (text && prefilter(text).hardReject === "R4") return { ok: false, msg: "Please remove patient details or IC numbers and send again." };
+  const rel = await relation(ctx, p.id, appId);
+  if (!rel) return { ok: false, msg: "You can report only a person you had an application with." };
+  const [{ n }] = await ctx.sql`select count(*)::int n from risk_flags where reporter_id = ${p.id} and created_at > now() - interval '30 days'`;
+  if (n >= 5) return { ok: false, msg: "You have sent several reports this month. Please use /feedback for anything else." };
+  const [f] = await ctx.sql`insert into feedback (profile_id, tg_user_id, text, photo_file_id, kind) values (${p.id}, ${p.tg_user_id}, ${text.slice(0, 2000) || null}, ${photo}, 'report') returning id`;
+  const [rf] = await ctx.sql`insert into risk_flags (subject_profile_id, reporter_id, category, evidence, listing_id, application_id, feedback_id)
+      values (${rel.subjectId}, ${p.id}, ${cat}, ${text.slice(0, 2000) || "(screenshot only)"}, ${rel.listing_id}, ${rel.app_id}, ${f.id})
+      on conflict do nothing returning id, ref`;
+  if (!rf) { await ctx.sql`delete from feedback where id = ${f.id}`; return { ok: false, msg: "You have already reported this person for this job. The admins have it." }; }
+  await audit(ctx, p.id, "report", "risk_flag", rf.id, { category: cat, role: rel.role });
   await deliverReportDm(ctx, f.id);
+  return { ok: true, ref: rf.ref as string };
 }
 
 // ───────── admin side ─────────

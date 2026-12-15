@@ -375,6 +375,11 @@ APC valid until: 31/12/2027`));
   assert(!/\d{9,}/.test(noticeMsg!.body.text), "notice has no phone numbers");
   await handleUpdate(ctx, cb(adm, `adm:rfl:${rfId}`, 91));   // lift so later tests are unaffected
 
+  // 11c. Feedback pin button (?start=rep) opens the same report flow
+  calls.length = 0;
+  await handleUpdate(ctx, dm(dr, "/start rep"));
+  assert(lastTo(calls, dr.id)?.body.text.includes("Report a problem") || lastTo(calls, dr.id)?.body.text.includes("No recent jobs"), "start=rep opens reports");
+
   // 12. Web API: auth via initData → public search (no PII) → post via form → apply → alerts
   const call = async (method: string, path: string, body?: unknown, token?: string) => {
     const r = await handleApi(ctx, new Request(`https://x.supabase.co/functions/v1/api${path}`, {
