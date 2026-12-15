@@ -105,6 +105,15 @@ export async function handleCron(ctx: Ctx, req: Request) {
   const job = new URL(req.url).searchParams.get("job") ?? "tick";
   if (job === "selftest") return json(await runSelftest(ctx));
   if (job === "invite") return json(await sendInvite(ctx));
+  if (job === "fbreply") {   // ops: admin-style reply to a feedback item (member sees "Reply from LocumJom admin"); report=1 adds the 🚩 Report button
+    const q = new URL(req.url).searchParams;
+    const [f] = await ctx.sql`select id, ref, tg_user_id from feedback where ref = ${q.get("ref") ?? ""}`;
+    if (!f || !q.get("text")) return json({ ok: false, error: "unknown ref or empty text" });
+    const rows = [...(q.get("report") === "1" ? [[{ text: "🚩 Report a member", data: "rp:menu" }]] : []), [{ text: "💬 Write back", data: "fb:new" }]];
+    const r = await ctx.tg.send(Number(f.tg_user_id), `💬 <b>Reply from LocumJom admin</b> · ${f.ref}\n\n${esc(q.get("text")!)}`, { reply_markup: kb(rows) });
+    if (r.ok) await ctx.sql`update feedback set status = 'replied', replied_at = now() where id = ${f.id}`;
+    return json({ ok: !!r.ok, error: r.description ?? null });
+  }
   if (job === "announce_onboard") { const q = new URL(req.url).searchParams; return json(await announceOnboard(ctx, q.get("confirm") === "yes", q.get("v") === "short" ? "short" : "full")); }
   if (job === "backup") return json(await runBackup(ctx));
   if (job === "weekly") return json(await runWeekly(ctx, new URL(req.url).searchParams.get("preview") === "1"));
