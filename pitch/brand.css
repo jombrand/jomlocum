@@ -68,3 +68,28 @@ h2{font-family:var(--display);font-size:90px;line-height:1.02;font-weight:300;fo
 .tg .bt{display:block;margin:0 32px 28px;padding:20px;border-radius:16px;background:#eaf3fa;color:#2a78b4;text-align:center;font-weight:700;font-size:36px}
 
 .scene.mid{justify-content:center;padding-top:200px;padding-bottom:300px;gap:40px}
+
+/* ===== v3: iPhone 17 Pro mockup, quieter layout ===== */
+.scene{padding-top:260px;gap:30px}
+.scene.mid{justify-content:center;padding-top:200px;padding-bottom:320px}
+h1{font-size:156px;font-weight:200;line-height:.96}h2{font-size:100px;font-weight:200;line-height:1}
+.sub{font-size:44px;margin-top:10px}
+.hl{font-weight:500}
+.phonewrap{width:540px;height:1170px;margin:20px 0 0 59px;align-self:flex-start}
+.phone{border-radius:92px;padding:0;background:linear-gradient(145deg,#5b5d63 0%,#2b2c30 28%,#46484e 55%,#1f2023 100%);box-shadow:0 70px 120px rgba(17,18,20,.30),0 20px 40px rgba(17,18,20,.18),inset 0 0 0 2px rgba(255,255,255,.18),inset 0 0 0 5px rgba(0,0,0,.55)}
+.screen{position:absolute;left:13px;top:13px;right:13px;bottom:13px;width:auto;height:auto;border-radius:80px;background:#000;overflow:hidden;box-shadow:0 0 0 7px #0a0a0b}
+.sbar{position:absolute;left:0;right:0;top:0;height:56px;background:#fff;z-index:3;display:flex;justify-content:space-between;align-items:center;padding:6px 46px 0 52px;font-weight:600;font-size:23px}
+.sbar span{display:flex;gap:12px;align-items:center}
+.content{position:absolute;left:0;right:0;top:56px;bottom:0;overflow:hidden;background:#fff}
+.content img{position:absolute;left:0;top:0;width:100%}
+.island{position:absolute;left:50%;top:14px;width:132px;height:38px;margin-left:-66px;border-radius:30px;background:#000;z-index:5}
+.glare{position:absolute;inset:0;z-index:4;pointer-events:none;background:linear-gradient(115deg,rgba(255,255,255,.10) 0%,rgba(255,255,255,0) 28%)}
+.hw{position:absolute;background:linear-gradient(90deg,#2b2c30,#55575c);border-radius:4px}
+.b1{left:-5px;top:210px;width:6px;height:56px}.b2{left:-5px;top:300px;width:6px;height:96px}.b3{left:-5px;top:420px;width:6px;height:96px}.b4{right:-5px;top:340px;width:6px;height:150px}
+.tap{width:84px;height:84px;margin:-42px 0 0 -42px}
+.call{width:250px;font-size:30px;padding:16px 22px;font-weight:600}
+.step{font-size:32px;font-weight:600}
+.pt{font-size:56px;font-weight:300;font-stretch:75%;letter-spacing:-.01em}
+.pt s{font-weight:600}
+.chip{font-size:34px}
+.logo svg{display:block}
