@@ -31,11 +31,16 @@ export const BRANCHES = {
   jombrand: { piece: 'swirl', accent: COLORS.cobalt, rest: 'brand', name: 'Jombrand' },
   jomparttime: { piece: 'qTR', accent: COLORS.tangerine, rest: 'parttime', name: 'JomPartTime' },
   jomjoin: { piece: 'ring', accent: COLORS.lime, rest: 'join', name: 'JomJoin' },
-  locumjom: { piece: 'hBottom', accent: COLORS.aqua, rest: 'locum', name: 'LocumJom' },
+  locumjom: { piece: 'person', accent: COLORS.aqua, rest: 'locum', name: 'LocumJom' },
 };
 
 export function pieceSVG(name, x, y, c, { stroke } = {}) {
   const t = `translate(${x} ${y})`;
+  // LocumJom: a person. Shoulders = the root's dome piece; head = the root's solid core dot. Same 100-cell, same stroke.
+  if (name === 'person') {
+    const w = stroke ?? STROKE.heavy;
+    return `<g transform="${t}"><path d="M12 94 A38 38 0 0 1 88 94 Z" fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/><circle cx="50" cy="27" r="15" fill="${c}"/></g>`;
+  }
   if (name === 'ringdot') {
     const ring = typeof c === 'object' ? c.ring : c, dot = typeof c === 'object' ? c.dot : c;
     return `<g transform="${t}"><circle cx="50" cy="50" r="38" fill="none" stroke="${ring}" stroke-width="${STROKE.heavy}"/><circle cx="50" cy="50" r="18" fill="${dot}"/></g>`;
