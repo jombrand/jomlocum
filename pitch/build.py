@@ -33,8 +33,8 @@ def phone(layers, taps=(), calls=(), rings=(), d=0.0):
                f'<path style="--len:700;--d:{t+.2}s" d="M{lx-4} {ly+36} L{px+22} {py}"/><path class="head" style="--d:{t+.2}s" d="M{px+22} {py} l26 -16 M{px+22} {py} l26 16"/></svg>')
     return f'<div class="phonewrap a" style="--d:{d}s"><div class="phone"><div class="screen">{h}</div>{ov}</div></div>'
 
-ARW = '<svg viewBox="0 0 70 30"><path d="M4 15 H58 M44 4 L60 15 L44 26" fill="none" stroke="#e2573a" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></svg>'
-DARW = '<svg viewBox="0 0 30 60" style="width:34px"><path d="M15 4 V50 M4 36 L15 52 L26 36" fill="none" stroke="#e2573a" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+ARW = '<svg viewBox="0 0 70 30"><path d="M4 15 H58 M44 4 L60 15 L44 26" fill="none" stroke="#111214" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+DARW = '<svg viewBox="0 0 30 60" style="width:34px"><path d="M15 4 V50 M4 36 L15 52 L26 36" fill="none" stroke="#111214" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></svg>'
 def flow(steps, d0=0.0, gap=0.5):
     out = ''
     for i, (n, t) in enumerate(steps):
@@ -58,9 +58,21 @@ def sub(t, d=.5): return f'<div class="sub a" style="--d:{d}s">{t}</div>'
 def pt(n, t, small='', d=0): return f'<div class="pt a" style="--d:{d}s"><s>{n}</s><div>{t}{f"<small>{small}</small>" if small else ""}</div></div>'
 def cta(line, url, d=1.2): return f'<div class="card pop" style="--d:{d}s;text-align:center;padding:44px"><div style="font-family:var(--display);font-size:64px;font-weight:800;letter-spacing:-.02em">{line}</div><div class="sub hl" style="margin-top:10px;font-weight:700">{url}</div></div>'
 
+
+TG_I = '<svg viewBox="0 0 24 24" width="64" height="64"><circle cx="12" cy="12" r="12" fill="#111214"/><path d="M5.5 11.7l11.6-4.5c.5-.2 1 .1.8.9l-2 9.3c-.1.6-.5.8-1 .5l-2.9-2.2-1.4 1.4c-.2.2-.3.3-.6.3l.2-3 5.4-4.9c.2-.2 0-.3-.4-.1L8.5 13.5l-2.9-.9c-.6-.2-.6-.6.1-.9z" fill="#F4F4F2"/></svg>'
+WEB_I = '<svg viewBox="0 0 24 24" width="64" height="64"><circle cx="12" cy="12" r="12" fill="#111214"/><g fill="none" stroke="#4FC9BE" stroke-width="1.5" stroke-linecap="round"><circle cx="12" cy="12" r="6.5"/><path d="M5.5 12h13M12 5.5c2.6 2.4 2.6 10.6 0 13M12 5.5c-2.6 2.4-2.6 10.6 0 13"/></g></svg>'
+def join(d=.7, compact=False):
+    card = lambda ic, t, u, dd: f'<div class="card pop" style="--d:{dd}s;flex:1;display:flex;flex-direction:column;gap:14px;padding:34px"><div>{ic}</div><div style="font-family:var(--display);font-size:46px;font-weight:600;line-height:1.05;letter-spacing:-.02em">{t}</div><div class="sub hl" style="font-size:34px;font-weight:600">{u}</div></div>'
+    return (f'<div style="display:flex;gap:20px;align-items:stretch">{card(TG_I, "Join the Telegram group", "@malaysiadental", d)}'
+            f'<div class="fade" style="--d:{d+.5}s;align-self:center;font-family:var(--mono);font-size:30px;font-weight:500;color:var(--ink2)">OR</div>'
+            f'{card(WEB_I, "Use the web app", "dental.locumjom.com", d+.25)}</div>'
+            f'<div class="card pop" style="--d:{d+1.0}s;text-align:center;padding:30px;background:var(--ink);color:var(--paper);border-color:var(--ink)"><div style="font-family:var(--display);font-size:50px;font-weight:300;letter-spacing:-.02em">Same account. <b style="font-weight:600;color:var(--aqua)">Synced everywhere.</b></div><div style="font-family:var(--mono);font-size:28px;font-weight:500;margin-top:10px;color:#cfd1d2">Log in with Telegram. No second sign-up.</div></div>')
+
+LOGO = open('../brand/logo/locumjom-lockup-light.svg').read().replace('<svg ', '<svg style="height:64px;width:auto" ', 1)
+
 def page(title, tag, scenes, foot='Sample data shown'):
     return f'''<!doctype html><html><head><meta charset="utf-8"><title>{title}</title><link rel="stylesheet" href="brand.css"></head><body>
-<div id="stage"><div class="brandbar"><div class="logo"><b>🦷</b>LocumJom</div><div class="tagline">{tag}</div></div>
+<div id="stage"><div class="brandbar"><div class="logo">{LOGO}</div><div class="tagline">{tag}</div></div>
 {''.join(scenes)}
 <div class="prog"><i></i></div><div class="foot"><span>dental.locumjom.com</span><span>{foot}</span></div></div><script src="engine.js"></script></body></html>'''
 
@@ -80,10 +92,10 @@ v1 = [
         + phone([dict(img='job', d=0, o=2.6), dict(img='job-apply', d=2.6, o=4.8), dict(img='job-apply-filled', d=4.8, o=5.8), dict(img='job-sent', d=5.8)],
                 taps=[c('job', 'apply') + (1.4,), c('job-apply', 'yes') + (3.6,), c('job-apply', 'send') + (5.2,)], d=.3)
         + vflow([('1', 'Tap Apply'), ('2', 'Say yes'), ('3', 'Send')], 1.0, 1.1, 640)),
- scene(23.0, 27.4, kick('4 · Get confirmed') + H('h2', 'The clinic replies. <span class="hl">You get their number.</span>', .1)
+ scene(23.0, 26.0, kick('4 · Get confirmed') + H('h2', 'The clinic replies. <span class="hl">You get their number.</span>', .1)
         + phone([dict(img='my-applications', d=0)], rings=[r('my-applications', 'contact', 1.2)], taps=[c('my-applications', 'badge') + (1.0,)],
                 calls=[('Accepted! Their contact shows here', *c('my-applications', 'contact'), 1.5, 'r')], d=.3)),
- scene(27.4, 30, kick('Free for dentists & DSAs') + H('h2', 'Find your next <span class="hl">locum job</span>.', .1) + cta('LocumJom', 'dental.locumjom.com · @malaysiadental', .7)),
+ scene(26.0, 30, kick('Free for dentists & DSAs') + H('h2', 'Find your next <span class="hl">locum job</span>.', .1) + join(.7)),
 ]
 open('dentists-find-locum-jobs.html', 'w').write(page('For dentists', 'For dentists & DSAs', v1))
 
@@ -105,11 +117,11 @@ v2 = [
  scene(14.8, 22.2, kick('3 · Choose') + H('h2', 'See who applied. <span class="hl">Tap to accept.</span>', .1)
         + phone([dict(img='my-listings', d=0)], rings=[r('my-listings', 'applicant', 1.0)], taps=[c('my-listings', 'accept') + (3.2,)],
                 calls=[('Profile, experience and rating', *c('my-listings', 'applicant', 0, -100), 1.2, 'r'), ('Accept, Shortlist or Decline', *c('my-listings', 'accept'), 2.6, 'r')], d=.3)),
- scene(22.2, 27.0, kick('4 · Stay protected') + H('h2', 'Fair for <span class="hl">both sides</span>.', .1)
+ scene(22.2, 26.0, kick('4 · Stay protected') + H('h2', 'Fair for <span class="hl">both sides</span>.', .1)
         + '<div class="col" style="gap:30px">' + pt('🚩', 'Report a no-show in two taps', 'Admins review every report privately.', .6)
         + pt('↩', 'The other person can reply first', 'A 24-hour right of reply, before any action.', 1.4)
         + pt('✓', 'You check each dentist’s numbers', 'MDC and APC are self-declared. You verify before you engage.', 2.2) + '</div>'),
- scene(27.0, 30, kick('Free for clinics') + H('h2', 'Post your <span class="hl">next locum job</span>.', .1) + cta('LocumJom', 'dental.locumjom.com · @malaysiadental', .7)),
+ scene(26.0, 30, kick('Free for clinics') + H('h2', 'Post your <span class="hl">next locum job</span>.', .1) + join(.7)),
 ]
 open('clinics-fill-your-chair.html', 'w').write(page('For clinics', 'For clinics & job providers', v2))
 
@@ -124,10 +136,10 @@ v3 = [
         + sub('This keeps the calendar trusted, with no spam.', 3.6)),
  scene(16.0, 23.4, kick('3 · Get seen') + H('h2', 'Listed where <span class="hl">dentists already look</span>.', .1)
         + phone([dict(img='events', d=0)], rings=[r('events', 'card', 1.0)], calls=[('Date, venue, fee and CPD points at a glance', *c('events', 'card', 0, -30), 1.2, 'r'), ('“Details & registration” sends them to your link', *c('events', 'card', 0, 60), 2.4, 'r')], d=.3)),
- scene(23.4, 27.0, kick('And in the community') + H('h2', 'Also posted in the <span class="hl">Dental Events</span> topic.', .1)
+ scene(23.4, 26.0, kick('And in the community') + H('h2', 'Also posted in the <span class="hl">Dental Events</span> topic.', .1)
         + '<div class="tg pop" style="--d:.7s"><div class="hd">📅 Dental Events</div><div class="bd"><b>Practical Endodontics Hands-on Workshop</b><br>17 Jan · KL Convention Hall<br>RM450 · 6 CPD points</div><span class="bt">Details &amp; registration →</span></div>'
         + sub('Plus a pinned “Upcoming events” list, refreshed daily.', 1.6)),
- scene(27.0, 30, kick('Organising something?') + H('h2', 'Put it in front of <span class="hl">dentists</span>.', .1) + cta('LocumJom', 'dental.locumjom.com/events', .7)),
+ scene(26.0, 30, kick('Organising something?') + H('h2', 'Put it in front of <span class="hl">dentists</span>.', .1) + join(.7)),
 ]
 open('event-organisers-fill-your-seats.html', 'w').write(page('For event organisers', 'For event organisers', v3))
 
@@ -144,11 +156,11 @@ v4 = [
  scene(15.6, 22.0, kick('3 · Also hire') + H('h2', 'Need staff? <span class="hl">Post a job</span> too.', .1)
         + phone([dict(img='post', d=0, o=3.2), dict(img='post-2', d=3.2)], taps=[(70, 225, 1.4)],
                 calls=[('Suppliers can post jobs like clinics', 215, 225, 1.2, 'r'), ('Always include a rate (a number)', 215, 470, 4.2, 'r')], d=.3)),
- scene(22.0, 27.0, kick('4 · Members choose') + H('h2', 'Respectful of <span class="hl">members’ privacy</span>.', .1)
+ scene(22.0, 26.0, kick('4 · Members choose') + H('h2', 'Respectful of <span class="hl">members’ privacy</span>.', .1)
         + '<div class="col" style="gap:30px">' + pt('✓', 'Dentists opt in to supplier news', 'It is off by default. They can change it any time.', .6)
         + pt('✓', 'Phone numbers are never shared', 'Only name, role and area, and only for members who agree.', 1.5)
         + pt('✓', 'No patient information, ever', 'Dental-only, and kept professional.', 2.4) + '</div>'),
- scene(27.0, 30, kick('Supplying dental clinics?') + H('h2', 'Join the <span class="hl">@malaysiadental</span> community.', .1) + cta('LocumJom', 'dental.locumjom.com · @malaysiadental', .7)),
+ scene(26.0, 30, kick('Supplying dental clinics?') + H('h2', 'Join the <span class="hl">@malaysiadental</span> community.', .1) + join(.7)),
 ]
 open('suppliers-reach-clinics.html', 'w').write(page('For suppliers', 'For dental suppliers', v4, 'Sample data shown'))
 
@@ -166,12 +178,12 @@ v5 = [
         + '<div class="col" style="gap:30px">' + pt('🚩', 'Both sides can report problems', 'Clinics and dentists, with a right of reply.', .6)
         + pt('⚖', 'Admins act fairly', 'Warnings, restrictions or removal.', 1.4)
         + pt('🔒', 'Privacy first', 'No patient data. Numbers shared only after accepting.', 2.2) + '</div>'),
- scene(22.2, 26.4, kick('How we run') + H('h2', 'Lean by design.', .1)
+ scene(22.2, 26.0, kick('How we run') + H('h2', 'Lean by design.', .1)
         + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:24px">'
         + ''.join(f'<div class="card pop" style="--d:{.6+i*.3}s"><div style="font-family:var(--display);font-size:92px;font-weight:800;color:var(--brand);letter-spacing:-.03em">{a}</div><div class="sub" style="font-size:38px">{b}</div></div>'
                   for i, (a, b) in enumerate([('1', 'person runs it'), ('3', 'ways in: group, bot, web'), ('MY', 'live today'), ('SG·ID·BN', 'next markets prepared')])) + '</div>'),
- scene(26.4, 30, kick('What’s next') + H('h2', 'Trusted database, then <span class="hl">simple payments</span>.', .1)
-        + f'<div class="col" style="align-items:flex-start;gap:16px"><span class="chip fade" style="--d:.6s">Featured listings</span><span class="chip fade" style="--d:.8s">Supplier promos &amp; event listings</span></div>' + cta('LocumJom', 'dental.locumjom.com', 1.2)),
+ scene(26.0, 30, kick('What’s next') + H('h2', 'Trusted database, then <span class="hl">simple payments</span>.', .1)
+        + f'<div class="col" style="align-items:flex-start;gap:16px"><span class="chip fade" style="--d:.6s">Featured listings</span><span class="chip fade" style="--d:.8s">Supplier promos &amp; event listings</span></div>' + join(1.2)),
 ]
 open('investors-the-short-story.html', 'w').write(page('Investor pitch', 'The short story', v5, 'Planned items are not yet live'))
 
@@ -187,9 +199,9 @@ v6 = [
  scene(17.4, 23.4, kick('3 · If restricted') + H('h2', 'Clear limits, <span class="hl">clear end date</span>.', .1)
         + '<div class="col" style="gap:28px">' + pt('✕', 'Can’t apply, post or promote', 'Until the date shown.', .6)
         + pt('✓', 'Can still browse and appeal', 'Appeals go to the admins.', 1.4) + pt('↻', 'Lifts on its own', 'Or sooner, if the admins decide.', 2.2) + '</div>'),
- scene(23.4, 27.4, kick('4 · Learn from it') + H('h2', 'Confirmed cases may be <span class="hl">shared</span>.', .1)
+ scene(23.4, 26.0, kick('4 · Learn from it') + H('h2', 'Confirmed cases may be <span class="hl">shared</span>.', .1)
         + '<div class="card pop" style="--d:.7s;border-color:var(--accent)"><div style="font-size:42px;font-weight:800;color:var(--accent);margin-bottom:12px">⚠ Community notice</div><div class="sub" style="color:var(--ink)"><b>Dr. A.</b> has been restricted until 14 Jan.<br>Reason: a no-show.<br>Confirmed by admins after review.</div><div class="sub" style="font-size:32px;margin-top:14px">Disagree? You can appeal.</div></div>'),
- scene(27.4, 30, kick('One standard for everyone') + H('h2', 'A community <span class="hl">you can rely on</span>.', .1) + cta('LocumJom', 'dental.locumjom.com', .7)),
+ scene(26.0, 30, kick('One standard for everyone') + H('h2', 'A community <span class="hl">you can rely on</span>.', .1) + join(.7)),
 ]
 open('trust-and-fairness.html', 'w').write(page('Trust and fairness', 'Trust & fairness', v6, 'Sample content shown'))
 print('built')

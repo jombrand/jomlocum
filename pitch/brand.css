@@ -1,17 +1,19 @@
-/* Pitch design tokens. Placeholder brand = Dental LocumJom teal on warm paper.
-   Swap the :root values to restyle every video (Simple Complex / Jombrand guidelines not found in repo). */
-:root{--paper:#f5f2ea;--paper2:#ece8dc;--ink:#10211f;--ink2:#41524f;--line:rgba(16,33,31,.14);--brand:#0f766e;--brand-l:#d7efe9;--accent:#e2573a;--ok:#1b8a5a;--card:#ffffff;
- --display:"Inter Display",Inter,system-ui,sans-serif;--body:Inter,system-ui,sans-serif;--mono:"DejaVu Sans Mono",monospace}
+/* Pitch tokens = LocumJom brand v1 (child of Simple Complex v2): Arang + Kertas, one accent Aqua. See ../brand/guide.html */
+@font-face{font-family:"Archivo";src:url("../brand/src/fonts/Archivo-100-900-latin.woff2");font-weight:100 900;font-stretch:62% 125%}
+@font-face{font-family:"IBM Plex Mono";src:url("../brand/src/fonts/IBMPlexMono-400-latin.woff2");font-weight:400}
+@font-face{font-family:"IBM Plex Mono";src:url("../brand/src/fonts/IBMPlexMono-500-latin.woff2");font-weight:500}
+:root{--paper:#F4F4F2;--paper2:#EBEBE8;--ink:#111214;--ink2:#4a4c50;--line:rgba(17,18,20,.12);--brand:#0E7C74;--brand-l:#d9f2ef;--aqua:#4FC9BE;--accent:#111214;--ok:#1E7F4F;--card:#ffffff;
+ --display:"Archivo",system-ui,sans-serif;--body:"Archivo",system-ui,sans-serif;--mono:"IBM Plex Mono",monospace}
 *{box-sizing:border-box;margin:0;padding:0}
 html,body{width:1080px;height:1920px;overflow:hidden;background:var(--paper);font-family:var(--body);color:var(--ink);-webkit-font-smoothing:antialiased}
 #stage{position:relative;width:1080px;height:1920px;overflow:hidden;background:linear-gradient(180deg,var(--paper),var(--paper2))}
 .rule{position:absolute;left:72px;right:72px;height:2px;background:var(--line)}
 .scene{position:absolute;inset:0;padding:236px 72px 0;display:none;flex-direction:column;gap:26px}
-.kicker{font-family:var(--mono);font-size:30px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--brand)}
-h1{font-family:var(--display);font-size:112px;line-height:1.0;font-weight:800;letter-spacing:-.035em}
-h2{font-family:var(--display);font-size:78px;line-height:1.04;font-weight:800;letter-spacing:-.03em}
-.sub{font-size:48px;line-height:1.28;color:var(--ink2);font-weight:500}
-.hl{color:var(--brand)}.ac{color:var(--accent)}
+.kicker{font-family:var(--mono);font-size:28px;font-weight:500;letter-spacing:.06em;color:var(--ink2)}.kicker:before{content:'[ ';color:var(--graphite,#8C8D90)}.kicker:after{content:' ]'}
+h1{font-family:var(--display);font-size:128px;line-height:.98;font-weight:300;font-stretch:75%;letter-spacing:-.02em}
+h2{font-family:var(--display);font-size:90px;line-height:1.02;font-weight:300;font-stretch:75%;letter-spacing:-.02em}
+.sub{font-size:48px;line-height:1.28;color:var(--ink2);font-weight:400;font-stretch:87.5%}
+.hl{color:var(--brand);font-weight:600}.ac{font-weight:600;text-decoration:underline;text-decoration-color:var(--aqua);text-decoration-thickness:8px;text-underline-offset:8px}
 .a{animation:up .7s cubic-bezier(.2,.8,.2,1) both;animation-delay:var(--d,0s)}
 .pop{animation:pop .55s cubic-bezier(.2,1.4,.4,1) both;animation-delay:var(--d,0s)}
 .fade{animation:fade .6s ease both;animation-delay:var(--d,0s)}
@@ -29,7 +31,7 @@ h2{font-family:var(--display);font-size:78px;line-height:1.04;font-weight:800;le
 .layer{position:absolute;inset:0;animation:fade .45s ease both;animation-delay:var(--d,0s)}
 .layer.out{animation:fade .45s ease both,hide .4s ease both;animation-delay:var(--d,0s),var(--o,9s)}
 /* tap + callouts + arrows */
-.tap{position:absolute;width:90px;height:90px;margin:-45px 0 0 -45px;border-radius:50%;background:rgba(226,87,58,.35);border:4px solid var(--accent);animation:tap .9s ease-out var(--d,0s) both;z-index:6}
+.tap{position:absolute;width:90px;height:90px;margin:-45px 0 0 -45px;border-radius:50%;background:rgba(79,201,190,.45);border:4px solid var(--ink);animation:tap .9s ease-out var(--d,0s) both;z-index:6}
 @keyframes tap{0%{opacity:0;transform:scale(.3)}25%{opacity:1}100%{opacity:0;transform:scale(1.7)}}
 .call{position:absolute;z-index:7;width:300px;padding:18px 24px;border-radius:22px;background:var(--ink);color:#fff;font-size:30px;line-height:1.2;font-weight:700;animation:pop .5s cubic-bezier(.2,1.4,.4,1) both;animation-delay:var(--d,0s)}
 .call i{position:absolute;height:4px;background:var(--ink);transform-origin:left center}

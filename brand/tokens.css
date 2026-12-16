@@ -1,0 +1,11 @@
+/* LocumJom tokens. Child of Simple Complex v2: Arang + Kertas root, one accent (Aqua). Fonts: Archivo (OFL), IBM Plex Mono (OFL), see src/fonts */
+:root{
+  --arang:#111214; --kertas:#F4F4F2; --graphite:#8C8D90;
+  --aqua:#4FC9BE;               /* LocumJom accent: marks, highlights, one per screen */
+  --aqua-ink:#0E7C74;           /* aqua for text/links on Kertas (4.6:1) */
+  --hair:rgba(17,18,20,.12); --hair-dark:rgba(244,244,242,.14);
+  --neg-on-light:#D63B2F; --pos-on-light:#1E7F4F; --neg-on-dark:#FF6B5E; --pos-on-dark:#4CC38A; /* money/status only */
+  --f-sans:"Archivo","Arial Narrow",system-ui,sans-serif; --f-mono:"IBM Plex Mono",ui-monospace,monospace;
+  --w-thin:200; --w-light:300; --w-bold:600;
+  --radius:0px; --radius-app:14px;
+}
