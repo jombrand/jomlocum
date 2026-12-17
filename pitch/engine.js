@@ -1,4 +1,4 @@
-const DUR=30;
+const DUR=+(document.body.dataset.dur||30);
 function seek(t){
   document.querySelectorAll('.scene').forEach(s=>{
     const a=+s.dataset.s,b=+s.dataset.e,on=t>=a&&t<b;

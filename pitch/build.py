@@ -70,8 +70,8 @@ def join(d=.7, compact=False):
 
 LOGO = open('../brand/logo/locumjom-lockup-light.svg').read().replace('<svg ', '<svg style="height:76px;width:auto" ', 1)
 
-def page(title, tag, scenes, foot='Sample data shown'):
-    return f'''<!doctype html><html><head><meta charset="utf-8"><title>{title}</title><link rel="stylesheet" href="brand.css"></head><body>
+def page(title, tag, scenes, foot='Sample data shown', dur=30):
+    return f'''<!doctype html><html><head><meta charset="utf-8"><title>{title}</title><link rel="stylesheet" href="brand.css"></head><body data-dur="{dur}">
 <div id="stage"><div class="brandbar"><div class="logo">{LOGO}</div><div class="tagline">{tag}</div></div>
 {''.join(scenes)}
 <div class="prog"><i></i></div><div class="foot"><span>dental.locumjom.com</span><span>{foot}</span></div></div><script src="engine.js"></script></body></html>'''
@@ -177,4 +177,29 @@ v6 = [
  scene(26.0, 30, kick('One standard for everyone') + H('h2', 'A community <span class="hl">you can rely on</span>.', .1) + join(.7)),
 ]
 open('trust-and-fairness.html', 'w').write(page('Trust and fairness', 'Trust & fairness', v6, 'Sample content shown'))
+
+# ───────── 7 · DENTIST JOURNEY (40+ s): join -> log in -> onboarding -> search -> apply -> alert ─────────
+v7 = [
+ scene(0, 4.0, kick('For dentists & DSAs') + H('h1', 'From first tap to <span class="hl">first locum</span>.', .15) + sub('The whole journey, in under a minute.', 1.2)),
+ scene(4.0, 9.5, kick('1 · Join') + H('h2', 'Choose the <span class="hl">door</span> you like.', .1) + join(.7)),
+ scene(9.5, 14.5, kick('2 · Log in') + H('h2', 'Log in with <span class="hl">Telegram</span>.', .1)
+        + phone([dict(img='signin', d=0)], taps=[c('signin', 'btn') + (2.4,)], rings=[r('signin', 'btn', 1.2)],
+                calls=[('One tap. No password.', *c('signin', 'btn'), 1.6, 'r')], d=.3)),
+ scene(14.5, 21.5, kick('3 · Onboarding') + H('h2', 'Tell us <span class="hl">who you are</span>.', .1)
+        + phone([dict(img='onboard-1', d=0, o=2.8), dict(img='onboard-1b', d=2.8, o=5.0), dict(img='onboard-2', d=5.0)], taps=[(70, 362, 2.0)],
+                calls=[('Pick your role', 372, 362, 1.0, 'r'), ('A few quick details, once', 200, 300, 5.4, 'r')], d=.3)),
+ scene(21.5, 27.5, kick('4 · Search') + H('h2', 'Find jobs <span class="hl">your way</span>.', .1)
+        + phone([dict(img='jobs-full', d=0, scroll=(0, -330, 2.4, 2.6))], taps=[c('jobs', 'state') + (1.4,)],
+                calls=[('State, date, rate', *c('jobs', 'state'), 1.0, 'r')], d=.4)),
+ scene(27.5, 34.5, kick('5 · Apply') + H('h2', 'Apply in <span class="hl">three taps</span>.', .1)
+        + phone([dict(img='job', d=0, o=2.6), dict(img='job-apply', d=2.6, o=4.8), dict(img='job-apply-filled', d=4.8, o=5.8), dict(img='job-sent', d=5.8)],
+                taps=[c('job', 'apply') + (1.4,), c('job-apply', 'yes') + (3.6,), c('job-apply', 'send') + (5.2,)], d=.3)
+        + vflow([('1', 'Apply'), ('2', 'Say yes'), ('3', 'Send')], 1.0, 1.4)),
+ scene(34.5, 40.0, kick('6 · Alerts') + H('h2', 'Set an alert. <span class="hl">Relax.</span>', .1)
+        + phone([dict(img='alerts', d=0)], taps=[c('alerts', 'save') + (2.4,)], rings=[r('alerts', 'list', .8)],
+                calls=[('New jobs come to you', *c('alerts', 'form', 0, -120), 1.2, 'r')], d=.3)),
+ scene(40.0, 44, kick('Free for dentists & DSAs') + H('h2', 'Your next locum is <span class="hl">one tap away</span>.', .1) + join(.7)),
+]
+open('dentist-journey.html', 'w').write(page('Dentist journey', 'The dentist journey', v7, 'Sample data shown', 44))
+print('built journey')
 print('built')
