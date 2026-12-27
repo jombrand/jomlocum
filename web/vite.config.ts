@@ -10,6 +10,9 @@ function csp(mode: string): Plugin {
     name: "locumjom-csp",
     apply: "build",
     transformIndexHtml(html) {
+      // OFF by default (27 Dec: web + Mini App sign-in broke after it shipped; real Telegram scripts can't be tested from CI).
+      // Enable with VITE_CSP=on only after testing in a real Telegram client + the Login Widget.
+      if ((process.env.VITE_CSP ?? "off") !== "on") return html;
       const api = loadEnv(mode, process.cwd(), "VITE_").VITE_API_URL || process.env.VITE_API_URL || DEFAULT_API;
       let origin = "";
       try { origin = new URL(api).origin; } catch { /* relative /api → same origin ('self') */ }
