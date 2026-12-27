@@ -405,7 +405,18 @@ async function onHomeState(ctx: Ctx, p: Profile, cq: Any, stateId: number) {
 }
 
 // ───────── find jobs ─────────
+/** Phone is required to apply. Ask once a week, only when a dentist/DSA without a number is browsing jobs (no bulk DMs). */
+export async function phoneNudge(ctx: Ctx, p: Profile) {
+  if (!["dentist", "dsa"].includes(p.role ?? "") || p.phone) return;
+  const [hit] = await ctx.sql`update profiles set phone_nudge_at = now() where id = ${p.id} and phone is null
+      and (phone_nudge_at is null or phone_nudge_at < now() - interval '7 days') returning 1`;
+  if (!hit) return;
+  await ctx.tg.send(Number(p.tg_user_id), "📞 Tip: add your phone number now so applying is one tap. Clinics see it only after they accept you, never in the group.",
+    { reply_markup: { keyboard: [[{ text: "📞 Share my number", request_contact: true }], [{ text: "⏭ Later" }]], resize_keyboard: true, one_time_keyboard: true } });
+}
+
 async function findJobsStart(ctx: Ctx, p: Profile) {
+  await phoneNudge(ctx, p);
   const role = p.role === "dsa" ? "dsa" : p.role === "dentist" ? "dentist" : null;
   if (!role) {
     return void await ctx.tg.send(Number(p.tg_user_id), "Which jobs?", { reply_markup: kb([[{ text: "🦷 Dentist", data: "fj:r:dentist" }, { text: "🧑‍⚕️ DSA", data: "fj:r:dsa" }]]) });
