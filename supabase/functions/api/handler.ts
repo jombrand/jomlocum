@@ -56,6 +56,7 @@ export async function handleApi(ctx: Ctx, req: Request): Promise<Response> {
   try {
     const url = new URL(req.url);
     const path = url.pathname.replace(/^.*?\/api(?=\/|$)/, "") || "/";
+    if (Number(req.headers.get("content-length") ?? 0) > 100_000) throw new HttpError(413, "Request too large.");   // audit: JSON bodies are small; no uploads here
     const body = ["POST", "PATCH"].includes(req.method) ? await req.json().catch(() => ({})) : {};
     const out = await route(ctx, req, req.method, path, url.searchParams, body);
     return json(out, 200, h);
