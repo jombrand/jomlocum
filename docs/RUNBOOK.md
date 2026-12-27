@@ -96,3 +96,9 @@ curl "localhost:8787/dev/session?tg=<id>"                  # local session token
 - Funnel: `/stats` in bot DM → group_members, started_bot, members (onboarded), with_phone, with_cv, via_onboard_links.
 - CV: `/cv` in bot. Admin can pull any applicant CV from 📄 View CV. Erasure clears it (trigger t_cv_erase).
 - Deploy order: migration 0009 → functions bot/api/cron → merge to main (web via Pages).
+
+## Web CSP (27 Dec 2026 incident)
+- `web/vite.config.ts` can inject a CSP `<meta>`; it is **OFF by default** (`VITE_CSP=on` to enable).
+- Turning it on broke web + Mini App sign-in (cause unproven: Telegram Login Widget evals `data-onauth`; real Telegram scripts can't be fetched from CI/sandbox). Rolled back same day.
+- Before re-enabling: test in a real Telegram client (Mini App on Android/iOS + Login Widget in a desktop browser) on a preview host, not prod. Prefer `Telegram.Login.auth()` over `data-onauth` so `unsafe-eval` can go.
+- Rule: any change to the web shell (headers, CSP, script tags) is verified on sign-in in a real client before merge to `main`.
