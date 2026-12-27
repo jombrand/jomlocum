@@ -102,3 +102,8 @@ curl "localhost:8787/dev/session?tg=<id>"                  # local session token
 - Turning it on broke web + Mini App sign-in (cause unproven: Telegram Login Widget evals `data-onauth`; real Telegram scripts can't be fetched from CI/sandbox). Rolled back same day.
 - Before re-enabling: test in a real Telegram client (Mini App on Android/iOS + Login Widget in a desktop browser) on a preview host, not prod. Prefer `Telegram.Login.auth()` over `data-onauth` so `unsafe-eval` can go.
 - Rule: any change to the web shell (headers, CSP, script tags) is verified on sign-in in a real client before merge to `main`.
+
+## Web release gate (added after the 27 Dec sign-in incident)
+1. Any change to `web/` shell (headers, CSP, script tags, auth code): run `scripts/smoke_web.cjs` (real Telegram scripts) AND open the preview in a real Telegram client (Mini App) + a desktop browser (Login Widget). Stubs prove nothing about Telegram's own scripts.
+2. After merge, `pages.yml` runs `scripts/smoke_live.sh` (bundle, SDK tag, CORS, `/auth` rejects bad data, CSP must allow widget eval). Red = roll back first, debug after.
+3. Pages/Telegram cache for ~10 min: tell testers to fully close the Mini App and wait before judging a fix.

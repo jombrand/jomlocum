@@ -25,3 +25,12 @@ jobs:
     steps:
       - id: d
         uses: actions/deploy-pages@v4
+  smoke:
+    needs: deploy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Smoke the live web shell + API (sign-in plumbing)
+        run: |
+          sleep 45   # Pages CDN
+          ./scripts/smoke_live.sh "${{ vars.WEB_URL || 'https://dental.locumjom.com' }}" "${{ vars.VITE_API_URL || 'https://zrfgvwlnnnfthlpajldr.supabase.co/functions/v1/api' }}"
