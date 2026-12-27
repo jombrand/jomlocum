@@ -15,7 +15,7 @@ function csp(mode: string): Plugin {
       try { origin = new URL(api).origin; } catch { /* relative /api → same origin ('self') */ }
       const policy = [
         "default-src 'none'",
-        "script-src 'self' https://telegram.org",           // Mini App SDK + Login Widget
+        "script-src 'self' 'unsafe-eval' https://telegram.org",   // Mini App SDK + Login Widget; the widget runs data-onauth via eval (inline scripts stay blocked)
         "style-src 'self' 'unsafe-inline'",                  // React inline style attributes
         `connect-src 'self' ${origin}`.trim(),
         "img-src 'self' data: https://telegram.org https://*.telegram.org https://*.cdn-telegram.org",
