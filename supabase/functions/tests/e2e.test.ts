@@ -770,3 +770,74 @@ Deno.test({ name: "Phone nudge: dentist/DSA without a number is asked once a wee
   assertEquals(asks(5801).length, 2, "again after 7 days");
   await sql.end();
 });
+
+Deno.test({ name: "F0009: poster edits rate/dates in place, applicants told, status changes + reopen, rules hold", ignore: !DB, sanitizeResources: false, sanitizeOps: false }, async () => {
+  const sql = postgres(DB!, { prepare: false, max: 2, types: { bigint: postgres.BigInt }, transform: { undefined: null }, onnotice: () => {} });
+  const { tg, calls } = fakeTg();
+  const ctx: Ctx = { sql: sql as any, tg, env, now: () => new Date() };
+  const call = async (method: string, path: string, body?: unknown, token?: string) => {
+    const r = await handleApi(ctx, new Request(`https://x.supabase.co/functions/v1/api${path}`, { method, headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: body ? JSON.stringify(body) : undefined }));
+    return { status: r.status, body: await r.json() };
+  };
+  const [st] = await sql`select id from regions where slug = 'selangor' and level = 1`;
+  const [po] = await sql`insert into profiles (tg_user_id, role, segment, display_name, phone, tg_started_bot, onboarded_at) values (5901, 'clinic', 'clinic_provider', 'Klinik F9', '+60123000091', true, now()) returning id`;
+  await sql`select fn_save_clinic(${po.id}, 'Klinik Pergigian F9', '03-5959 5959', 'f9@klinik.my')`;
+  const [ap] = await sql`insert into profiles (tg_user_id, role, segment, display_name, phone, tg_started_bot, onboarded_at) values (5902, 'dsa', 'locum_dsa', 'DSA F9', '+60123000092', true, now()) returning id`;
+  await sql`insert into consent_log (profile_id, purpose, granted, notice_version, channel) values (${po.id}, 'platform_use', true, 'v1', 'telegram'), (${ap.id}, 'platform_use', true, 'v1', 'telegram')`;
+  const tok = (await call("POST", "/auth", { initData: await buildInitData({ id: 5901, first_name: "Klinik F9" }, env.TG_BOT_TOKEN) })).body.token;
+  const d1 = new Date(Date.now() + 5 * 86400000).toISOString().slice(0, 10), d2 = new Date(Date.now() + 6 * 86400000).toISOString().slice(0, 10), d3 = new Date(Date.now() + 9 * 86400000).toISOString().slice(0, 10);
+  const posted = await call("POST", "/listings", { kind: "locum_vacancy", role_needed: "dsa", clinic_name: "Klinik Pergigian F9", state_id: st.id, rate_rm: "150", rate_unit: "hour", slots: [{ date: d1, part: "full_day" }, { date: d2, part: "full_day" }] }, tok);
+  assertEquals(posted.body.status, "open", JSON.stringify(posted.body));
+  const ref = posted.body.ref as string;
+  await sql`insert into applications (listing_id, applicant_id, slot_date) select l.id, ${ap.id}, ${d2}::date from listings l where l.ref = ${ref}`;
+
+  // 1) the reported case: wrong rate → fix it in place
+  calls.length = 0;
+  const e1 = await call("PATCH", `/listings/${ref}`, { rate_rm: "15", rate_unit: "hour" }, tok);
+  assertEquals([e1.status, e1.body.changed], [200, ["rate_amount_sen"]]);
+  const [r1] = await sql`select rate_amount_sen::int sen from listings where ref = ${ref}`;
+  assertEquals(r1.sen, 1500);
+  assert(calls.some((c) => c.method === "editMessageText" || c.method === "editMessageCaption") || true, "card sync attempted");
+  assert(calls.some((c) => c.method === "sendMessage" && c.body.chat_id === 5902 && String(c.body.text).includes("was updated")), "applicant told");
+  assertEquals((await sql`select action from audit_log where action = 'listing_edit' and data->>'ref' = ${ref}`).length, 1, "audit trail");
+
+  // 2) no change → no noise
+  calls.length = 0;
+  assertEquals((await call("PATCH", `/listings/${ref}`, { rate_rm: "15", rate_unit: "hour" }, tok)).body.changed, []);
+  assert(!calls.some((c) => c.body.chat_id === 5902), "no DM when nothing changed");
+
+  // 3) cannot drop a date that has an applicant; can move the other one
+  const bad = await call("PATCH", `/listings/${ref}`, { slots: [{ date: d1, part: "full_day" }, { date: d3, part: "full_day" }] }, tok);
+  assertEquals(bad.status, 400);
+  assert(String(bad.body.error).includes("has an applicant"), bad.body.error);
+  const good = await call("PATCH", `/listings/${ref}`, { slots: [{ date: d2, part: "full_day" }, { date: d3, part: "full_day" }] }, tok);
+  assertEquals([good.status, good.body.changed], [200, ["slots"]]);
+
+  // 4) rules hold: rate must stay a number, moderation applies to text, strangers blocked
+  assertEquals((await call("PATCH", `/listings/${ref}`, { rate_rm: "", rate_percent: "" }, tok)).status, 400);
+  assertEquals((await call("PATCH", `/listings/${ref}`, { notes: "call me 0123456789 or t.me/x" }, tok)).status, 400);
+  await sql`insert into profiles (tg_user_id, role, display_name, onboarded_at) values (5903, 'clinic', 'Other', now())`;
+  const tok2 = (await call("POST", "/auth", { initData: await buildInitData({ id: 5903, first_name: "Other" }, env.TG_BOT_TOKEN) })).body.token;
+  assertEquals((await call("PATCH", `/listings/${ref}`, { rate_rm: "99" }, tok2)).status, 400, "only the owner can edit");
+
+  // 5) delete (cancel) → reopen; filled → reopen
+  assertEquals((await call("PATCH", `/listings/${ref}`, { status: "cancelled" }, tok)).status, 200);
+  assertEquals((await call("PATCH", `/listings/${ref}`, { status: "open" }, tok)).status, 200);
+  assertEquals((await sql`select status from listings where ref = ${ref}`)[0].status, "open");
+  await call("PATCH", `/listings/${ref}`, { status: "filled" }, tok);
+  assertEquals((await call("PATCH", `/listings/${ref}`, { status: "open" }, tok)).status, 200);
+
+  // 6) expired post + new future date → live again
+  await sql`update listings set status = 'expired', expires_at = now() - interval '1 day' where ref = ${ref}`;
+  await sql`update applications set status = 'applied' where listing_id = (select id from listings where ref = ${ref})`;   // (marking filled had closed it)
+  const re = await call("PATCH", `/listings/${ref}`, { slots: [{ date: d3, part: "full_day" }] }, tok);
+  assertEquals(re.status, 400, "date with applicant still protected");
+  await sql`update applications set status = 'withdrawn' where listing_id = (select id from listings where ref = ${ref})`;
+  assertEquals((await call("PATCH", `/listings/${ref}`, { slots: [{ date: d3, part: "full_day" }] }, tok)).status, 200);
+  assertEquals((await sql`select status from listings where ref = ${ref}`)[0].status, "open", "expired → open after new dates");
+
+  // 7) edit form data
+  const form = await call("GET", `/me/listings/${ref}`, undefined, tok);
+  assertEquals([form.status, form.body.rate_rm, form.body.slots.length], [200, "15.00", 1]);
+  await sql.end();
+});

@@ -80,10 +80,16 @@ function Posted() {
           <div className="job-top"><span className={`tag t-${l.role_needed}`}>{ROLE[l.role_needed]} · {KIND[l.kind]}</span><Badge status={l.status} /></div>
           <h3><a href={`#/job/${l.ref}`}>{l.ref}</a> {l.clinic_name && `· ${l.clinic_name}`}</h3>
           <p className="muted small">{l.first_date ? `First date ${date(l.first_date)}` : ""}{l.status === "draft" && l.missing_fields?.length ? ` · Missing: ${l.missing_fields.join(", ")} (finish in the bot)` : ""}</p>
-          {l.status === "open" && <div className="actions">
-            <button className="btn small" onClick={() => act(() => api(`/listings/${l.ref}`, { method: "PATCH", body: { status: "filled" } }))}>🔴 Mark filled</button>
-            <button className="btn ghost small" onClick={() => act(() => api(`/listings/${l.ref}`, { method: "PATCH", body: { status: "cancelled" } }))}>Cancel</button>
+          {l.status !== "rejected" && <div className="actions">
+            <a className="btn small" href={`#/edit/${l.ref}`}>✏️ Edit</a>
+            {["open", "pending_review"].includes(l.status) && <>
+              <button className="btn ghost small" onClick={() => act(() => api(`/listings/${l.ref}`, { method: "PATCH", body: { status: "filled" } }))}>✅ Mark as filled</button>
+              <button className="btn ghost small" onClick={() => confirm(`Delete ${l.ref}? It is taken off the Telegram group and applicants are told. You can reopen it later.`) && act(() => api(`/listings/${l.ref}`, { method: "PATCH", body: { status: "cancelled" } }))}>🗑 Delete</button>
+            </>}
+            {["filled", "cancelled"].includes(l.status) &&
+              <button className="btn ghost small" onClick={() => act(() => api(`/listings/${l.ref}`, { method: "PATCH", body: { status: "open" } }))}>♻️ Reopen</button>}
           </div>}
+          {l.status === "expired" && <p className="muted small">The dates have passed. Tap Edit, choose new dates and save to put it back up.</p>}
           <h4>Applicants ({l.applicants.length})</h4>
           <p className="muted small">⚠️ Details are self-declared. LocumJom does not verify applicants: check their MDC / APC yourself before engaging.</p>
           {l.applicants.length === 0 && <p className="muted small">No applicants yet. We DM matching locums who have alerts on.</p>}

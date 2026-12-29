@@ -151,12 +151,86 @@ export async function publishListing(ctx: Ctx, id: string): Promise<string> {
 }
 
 export async function setListingStatus(ctx: Ctx, ref: string, actorProfileId: string, status: "filled" | "cancelled" | "open", isAdmin = false) {
+  // F0009: the poster can reopen a filled post, or a cancelled one whose dates have not passed (undo a mis-tap).
   const r = await ctx.sql`update listings set status = ${status}::listing_status
      where ref = ${ref} and (poster_id = ${actorProfileId} or ${isAdmin})
-       and status in ('open','filled','pending_review','draft') returning id`;
-  if (!r.length) throw Object.assign(new Error("You can only change your own open listings."), { code: "P0001" });
+       and (status in ('open','filled','pending_review','draft') or (${status} = 'open' and status = 'cancelled' and coalesce(expires_at, now()) > now())) returning id`;
+  if (!r.length) throw Object.assign(new Error("You can only change your own listings (a cancelled post can be reopened only before its dates pass)."), { code: "P0001" });
   await syncCard(ctx, ref);
   if (status !== "open") await closePendingApplications(ctx, ref, status);
+}
+
+export interface ListingPatch {
+  clinic_name?: string; contact_name?: string; state_id?: number | null; district_id?: number | null; area?: string; specialty?: string;
+  rate_amount_sen?: number | null; rate_unit?: string | null; rate_percent?: string | null; rate_note?: string;
+  requirements?: string; notes?: string; slots?: { date: string; part: string; start?: string; end?: string }[];
+}
+
+/** F0009: poster edits their own post in place (card edited, never reposted). Returns the changed field names. */
+export async function editListing(ctx: Ctx, ref: string, actor: Profile, patch: ListingPatch, isAdmin = false): Promise<string[]> {
+  const [l] = await ctx.sql`select id, ref, status, kind, role_needed, poster_id, state_id, district_id, clinic_name, contact_name, area, specialty,
+      rate_amount_sen::bigint rate_amount_sen, rate_unit::text rate_unit, rate_percent::text rate_percent, rate_note, requirements, notes, expires_at
+    from listings where ref = ${ref}`;
+  if (!l || (l.poster_id !== actor.id && !isAdmin)) throw Object.assign(new Error("You can only edit your own listings."), { code: "P0001" });
+  if (!["open", "pending_review", "draft", "filled", "cancelled", "expired"].includes(l.status)) throw Object.assign(new Error("This listing can no longer be edited."), { code: "P0001" });
+  const cur = await ctx.sql`select slot_date::text date, part::text part, to_char(start_time, 'HH24:MI') start, to_char(end_time, 'HH24:MI') "end" from listing_slots where listing_id = ${l.id} order by slot_date, start_time`;
+  const next = {
+    clinic_name: patch.clinic_name ?? l.clinic_name, contact_name: patch.contact_name ?? l.contact_name, area: patch.area ?? l.area, specialty: patch.specialty ?? l.specialty,
+    state_id: patch.state_id !== undefined ? patch.state_id : l.state_id, district_id: patch.district_id !== undefined ? patch.district_id : l.district_id,
+    rate_amount_sen: patch.rate_amount_sen !== undefined ? patch.rate_amount_sen : (l.rate_amount_sen == null ? null : Number(l.rate_amount_sen)),
+    rate_unit: patch.rate_unit !== undefined ? patch.rate_unit : l.rate_unit, rate_percent: patch.rate_percent !== undefined ? patch.rate_percent : l.rate_percent,
+    rate_note: patch.rate_note ?? l.rate_note, requirements: patch.requirements ?? l.requirements, notes: patch.notes ?? l.notes,
+  };
+  const slots = patch.slots ?? cur;
+  // same minimum as posting: a number for the rate (amount is the poster's choice), a state, a clinic, and dates for a locum job
+  if (!next.rate_amount_sen && !(next.rate_percent && Number(next.rate_percent) > 0)) throw Object.assign(new Error("Please add the rate as a number (RM or %)."), { code: "P0001" });
+  if (!next.state_id) throw Object.assign(new Error("Please choose the state."), { code: "P0001" });
+  if (l.kind !== "available" && !next.clinic_name) throw Object.assign(new Error("Please enter the clinic name."), { code: "P0001" });
+  if (l.kind === "locum_vacancy" && !slots.length) throw Object.assign(new Error("Please add at least one date."), { code: "P0001" });
+  // never drop a date somebody has applied for / been accepted for
+  const newDates = new Set(slots.map((x) => x.date));
+  const gone = cur.map((x) => x.date).filter((d) => !newDates.has(d));
+  if (gone.length) {
+    const [hit] = await ctx.sql`select slot_date::text d from applications where listing_id = ${l.id} and slot_date = any(${gone}::date[]) and status in ('applied','shortlisted','accepted') limit 1`;
+    if (hit) throw Object.assign(new Error(`${hit.d} has an applicant. Decline them first, or keep that date.`), { code: "P0001" });
+  }
+  const changed: string[] = [];
+  for (const k of ["clinic_name", "contact_name", "area", "specialty", "state_id", "district_id", "rate_amount_sen", "rate_unit", "rate_percent", "rate_note", "requirements", "notes"] as const) {
+    const a = (l as Any)[k] == null ? null : String((l as Any)[k]), b = next[k] == null ? null : String(next[k]);
+    if (a !== b) changed.push(k);
+  }
+  if (JSON.stringify(cur) !== JSON.stringify(slots.map((x) => ({ date: x.date, part: x.part, start: x.start ?? null, end: x.end ?? null })).sort((a, b) => a.date.localeCompare(b.date)))) changed.push("slots");
+  if (!changed.length) return [];
+  await ctx.sql.begin(async (sql) => {
+    await sql`update listings set clinic_name = ${next.clinic_name ?? null}, contact_name = ${next.contact_name ?? null}, area = ${next.area ?? null}, specialty = ${next.specialty ?? null},
+        state_id = ${next.state_id}, district_id = ${next.district_id}, rate_amount_sen = ${next.rate_amount_sen ?? null}, rate_unit = ${next.rate_unit ?? null}::rate_unit,
+        rate_percent = ${next.rate_percent ?? null}, rate_note = ${next.rate_note ?? null}, requirements = ${next.requirements ?? null}, notes = ${next.notes ?? null},
+        missing_fields = '{}', card_synced_at = null where id = ${l.id}`;
+    if (changed.includes("slots")) {
+      await sql`delete from listing_slots where listing_id = ${l.id}`;
+      for (const x of slots) {
+        await sql`insert into listing_slots (listing_id, slot_date, part, start_time, end_time) values (${l.id}, ${x.date}, ${x.part}::day_part, ${x.start ?? null}, ${x.end ?? null}) on conflict do nothing`;
+      }
+      const last = [...newDates].sort().pop();
+      // new expiry follows the last date; an expired post with future dates is live again (no re-alert: alerts only fire on first publish)
+      await sql`update listings set expires_at = case when kind = 'permanent' or ${last ?? null}::date is null then coalesce(expires_at, now() + interval '30 days')
+                                                     else ((${last ?? null}::date + 1)::timestamp at time zone 'Asia/Kuala_Lumpur') end where id = ${l.id}`;
+      await sql`update listings set status = 'open' where id = ${l.id} and status = 'expired' and expires_at > now()`;
+    }
+  });
+  await audit(ctx, String(actor.tg_user_id ?? actor.id), "listing_edit", "listing", l.id, { ref, changed });
+  await syncCard(ctx, ref);
+  // tell people already involved when the terms they applied to changed
+  if (changed.some((k) => ["rate_amount_sen", "rate_unit", "rate_percent", "rate_note", "slots", "clinic_name", "area", "state_id", "district_id"].includes(k))) {
+    const card = await cardRow(ctx, ref);
+    const who = await ctx.sql`select p.tg_user_id from applications a join profiles p on p.id = a.applicant_id
+        where a.listing_id = ${l.id} and a.status in ('applied','shortlisted','accepted') and p.tg_started_bot and p.erased_at is null and p.banned_at is null`;
+    if (card) for (const w of who) {
+      await ctx.tg.send(Number(w.tg_user_id), `✏️ <b>${ref}</b> was updated by the poster.\n💰 ${esc(fmtRate(card))}\n🗓 ${card.slots.length ? card.slots.map(fmtSlot).map(esc).join(" · ") : "Dates to be confirmed"}\n📍 ${esc(place(card) || "-")}\nPlease check it still works for you.`,
+        { reply_markup: kb([[{ text: "📋 My applications", web_app: `${ctx.env.WEB_URL}/#/my` }]]) });
+    }
+  }
+  return changed;
 }
 
 // Job filled/cancelled → close pending applications and tell each applicant (no dangling "applied").

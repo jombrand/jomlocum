@@ -7,8 +7,8 @@ import { missingFields, toSen, type Extracted } from "../_shared/extract.ts";
 import { NOTICE_VERSION } from "../_shared/copy.ts";
 import { submitReport } from "../bot/reports.ts";
 import {
-  type Ctx, type Profile, upsertTgProfile, profileByTg, recordConsent, hasConsent, createListing, publishListing,
-  setListingStatus, applyToListing, decideApplication, markOutcome, sendCv, logModeration, findDuplicate, audit, syncCard, cardRow,
+  type Ctx, type Profile, type ListingPatch, upsertTgProfile, profileByTg, recordConsent, hasConsent, createListing, publishListing,
+  setListingStatus, applyToListing, decideApplication, markOutcome, editListing, sendCv, logModeration, findDuplicate, audit, syncCard, cardRow,
 } from "../_shared/service.ts";
 
 // deno-lint-ignore no-explicit-any
@@ -220,9 +220,40 @@ async function route(ctx: Ctx, req: Request, m: string, path: string, q: URLSear
   }
   if (m === "PATCH" && seg[0] === "listings" && seg.length === 2) {
     const p = await me(ctx, req);
+    if (b.status === undefined) {   // F0009: edit fields in place
+      const patch: ListingPatch = {};
+      for (const k of ["clinic_name", "contact_name", "area", "specialty", "rate_note", "requirements", "notes"] as const) if (typeof b[k] === "string") patch[k] = b[k].trim();
+      if (b.state_id !== undefined) patch.state_id = Number(b.state_id) || null;
+      if (b.district_id !== undefined) patch.district_id = Number(b.district_id) || null;
+      if (b.rate_rm !== undefined || b.rate_percent !== undefined) {
+        const sen = b.rate_rm ? toSen(String(b.rate_rm)) : null;
+        if (b.rate_rm && sen === undefined) throw new HttpError(400, "Please enter the rate as a number.");
+        patch.rate_amount_sen = sen ?? null; patch.rate_unit = sen ? (b.rate_unit || "hour") : null;
+        patch.rate_percent = b.rate_percent ? String(b.rate_percent) : null;
+      }
+      if (Array.isArray(b.slots)) patch.slots = b.slots.filter((x: Any) => /^\d{4}-\d{2}-\d{2}$/.test(x.date)).slice(0, 31).map((x: Any) => ({ date: x.date, part: x.part || "custom", start: x.start, end: x.end }));
+      const text = [patch.clinic_name, patch.area, patch.requirements, patch.notes, patch.specialty, patch.rate_note].filter(Boolean).join("\n");
+      if (text) {   // same moderation as posting; the amount is never judged
+        const mod = await moderateListing(`edit\n${text}`, { classifier: undefined });
+        await logModeration(ctx, { type: "listing_edit", tgUserId: Number(p.tg_user_id) }, text, mod, false);
+        if (mod.decision === "reject") throw new HttpError(400, `Not saved (${mod.code}). Please remove contact numbers, links or restricted requirements.`);
+      }
+      const changed = await editListing(ctx, seg[1], p, patch, isAdmin(ctx, p));
+      return { ref: seg[1], changed };
+    }
     if (!["filled", "cancelled", "open"].includes(b.status)) throw new HttpError(400, "Unknown status.");
     await setListingStatus(ctx, seg[1], p.id, b.status, isAdmin(ctx, p));
     return { ref: seg[1], status: b.status };
+  }
+  if (m === "GET" && seg[0] === "me" && seg[1] === "listings" && seg.length === 3) {   // F0009: values for the edit form
+    const p = await me(ctx, req);
+    const [l] = await sql`select l.ref, l.status, l.kind, l.role_needed, l.clinic_name, l.contact_name, l.state_id, l.district_id, l.area, l.specialty,
+        case when l.rate_amount_sen is null then null else (l.rate_amount_sen / 100.0)::numeric(12,2)::text end rate_rm, l.rate_unit::text rate_unit, l.rate_percent::text rate_percent,
+        l.rate_note, l.requirements, l.notes, l.expires_at,
+        coalesce((select json_agg(json_build_object('date', s.slot_date::text, 'part', s.part, 'start', to_char(s.start_time, 'HH24:MI'), 'end', to_char(s.end_time, 'HH24:MI')) order by s.slot_date) from listing_slots s where s.listing_id = l.id), '[]') slots
+      from listings l where l.ref = ${seg[2]} and l.poster_id = ${p.id}`;
+    if (!l) throw new HttpError(404, "Listing not found.");
+    return l;
   }
   if (m === "POST" && seg[0] === "listings" && seg[2] === "apply") {
     const p = await meConsented(ctx, req);

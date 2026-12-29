@@ -54,6 +54,7 @@ export default function App() {
   if (needsDetails) screen = <Details s={s} first />;
   else switch (parts[0]) {
     case "job": screen = <Job ref_={parts[1]} date={/^\d{4}-\d{2}-\d{2}$/.test(parts[2] ?? "") ? parts[2] : undefined} s={s} />; break;
+    case "edit": screen = <Gate s={s}><Post s={s} editRef={parts[1]} key={parts[1]} /></Gate>; break;
     case "post": screen = <Gate s={s}><Post s={s} /></Gate>; break;
     case "my": screen = <Gate s={s}><My s={s} /></Gate>; break;
     case "alerts": screen = <Gate s={s}><Alerts s={s} /></Gate>; break;

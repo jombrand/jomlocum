@@ -549,12 +549,16 @@ async function postHeld(ctx: Ctx, p: Profile, held: Any) {
 
 // ───────── my listings ─────────
 async function myListings(ctx: Ctx, p: Profile) {
+  // F0009: also show recent filled / cancelled / expired posts so they can be edited, reopened or re-dated
   const rows = await ctx.sql`select l.ref, l.status, (select count(*) from applications a where a.listing_id = l.id and a.status in ('applied','shortlisted'))::int n
-      from listings l where l.poster_id = ${p.id} and l.status in ('open','pending_review','draft') order by l.created_at desc limit 10`;
+      from listings l where l.poster_id = ${p.id} and (l.status in ('open','pending_review','draft')
+        or (l.status in ('filled','cancelled','expired') and l.updated_at > now() - interval '30 days' and l.posted_at is not null))
+      order by (l.status in ('open','pending_review','draft')) desc, l.created_at desc limit 12`;
   const tgId = Number(p.tg_user_id);
-  if (!rows.length) return void await ctx.tg.send(tgId, "You have no open listings. Tap ✍️ Post a Job to create one.");
-  await ctx.tg.send(tgId, "<b>Your open listings</b>", {
-    reply_markup: kb(rows.map((r) => [{ text: `${r.ref} · ${r.status}${r.n ? ` · ${r.n} new` : ""}`, data: `my:${r.ref}` }])),
+  if (!rows.length) return void await ctx.tg.send(tgId, "You have no listings yet. Tap ✍️ Post a Job to create one.");
+  const ico: Record<string, string> = { open: "🟢", pending_review: "🟡", draft: "📝", filled: "🔴", cancelled: "⚪", expired: "⌛" };
+  await ctx.tg.send(tgId, "<b>Your listings</b>\nTap one to edit it, mark it filled, delete it or reopen it.", {
+    reply_markup: kb(rows.map((r) => [{ text: `${ico[r.status] ?? ""} ${r.ref} · ${r.status.replace("_", " ")}${r.n ? ` · ${r.n} new` : ""}`, data: `my:${r.ref}` }])),
   });
 }
 
@@ -568,8 +572,11 @@ async function manageListing(ctx: Ctx, p: Profile, ref: string) {
      where l.ref = ${ref} order by a.created_at`;
   await ctx.tg.send(tgId, renderCard(l), {
     reply_markup: kb([
-      [{ text: "🔴 Mark filled", data: `ls:filled:${ref}` }, { text: "⚪ Cancel", data: `ls:cancelled:${ref}` }],
-      [{ text: "📋 Open in app", web_app: `${ctx.env.WEB_URL}/#/my` }],
+      ["open", "pending_review"].includes(l.status)
+        ? [{ text: "✏️ Edit", web_app: `${ctx.env.WEB_URL}/#/edit/${ref}` }, { text: "✅ Mark filled", data: `ls:filled:${ref}` }]
+        : [{ text: "✏️ Edit", web_app: `${ctx.env.WEB_URL}/#/edit/${ref}` }, ...(["filled", "cancelled"].includes(l.status) ? [{ text: "♻️ Reopen", data: `ls:open:${ref}` }] : [])],
+      ["open", "pending_review"].includes(l.status) ? [{ text: "🗑 Delete post", data: `ls:cancelled:${ref}` }, { text: "📋 Open in app", web_app: `${ctx.env.WEB_URL}/#/my` }]
+        : [{ text: "📋 Open in app", web_app: `${ctx.env.WEB_URL}/#/my` }],
     ]),
   });
   for (const a of apps.filter((a) => a.status === "accepted")) {   // F0007: completion works from the bot, whatever the listing status
@@ -734,7 +741,11 @@ async function onCallback(ctx: Ctx, cq: Any) {
       catch (e) { await ctx.tg.send(chat, esc(friendly(e))); }
       return;
     case "ls":
-      try { await setListingStatus(ctx, parts[2], p.id, parts[1] as "filled" | "cancelled"); await ctx.tg.send(chat, `${parts[2]} marked ${parts[1]}. The card in the group was updated.`); }
+      try {
+        await setListingStatus(ctx, parts[2], p.id, parts[1] as "filled" | "cancelled" | "open");
+        await ctx.tg.send(chat, parts[1] === "open" ? `♻️ ${parts[2]} is open again. The card in the group was updated. Applicants who were closed need to apply again.`
+          : `${parts[2]} ${parts[1] === "cancelled" ? "deleted (cancelled)" : "marked filled"}. The card in the group was updated. You can reopen it from /my.`);
+      }
       catch (e) { await ctx.tg.send(chat, esc(friendly(e))); }
       return;
     case "fc": case "fs": {   // D-52 fill check / survey
