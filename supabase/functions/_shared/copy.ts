@@ -222,9 +222,11 @@ export const UPDATE_ANNOUNCE = `📣 <b>What's new on LocumJom</b>
 ✅ Mark filled · 🗑 Delete · ♻️ Reopen: one tap each.
 🏁 Mark a job <b>Completed</b> or <b>No-show</b> in the bot.
 
-📞 <b>Dentists &amp; DSAs:</b> add your phone number once so applying is one tap. A clinic sees it only after accepting you.
+📞 <b>Dentists &amp; DSAs:</b> add your phone number once so applying for jobs is as easy as one click. A clinic sees it only after accepting you.
 
-<i>Baru: poster boleh Edit iklan, Tandakan Penuh, Padam atau Buka Semula. Tambah nombor telefon sekali untuk memohon dengan satu tekan.</i>`;
+<b>Baru:</b>
+<b>Job Provider</b> kini boleh Edit iklan, Tandakan Terisi, Padam atau Buka Semula.
+<b>Dentists &amp; DSA (Pemohon locum):</b> Tambah nombor telefon anda supaya memohon kerja akan jadi semudah satu klik.`;
 
 // Owner 8 Dec: 💬 Feedback & Support (closed topic; messages go privately to admins through the bot)
 export const FEEDBACK_PIN = `💬 <b>Feedback &amp; Support</b>
