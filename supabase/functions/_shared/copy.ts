@@ -215,6 +215,17 @@ ${SISTER_LINE}
 Setiap iklan kerja kini dipaparkan sebagai kad standard yang mudah ditapis dan dimohon dengan satu tekan. Nombor telefon tidak lagi dipaparkan secara umum.
 <b>Buat sekali (1 minit):</b> tekan <b>▶️ Start LocumJom</b>, pilih peranan dan negeri, (pilihan) kongsi nombor telefon, hanya untuk klinik/locum yang anda terima, dan (pilihan) muat naik CV anda.`;
 
+// 29 Dec: "what's new" post (caption of the 10 s guide video; Telegram captions max 1024 chars)
+export const UPDATE_ANNOUNCE = `📣 <b>What's new on LocumJom</b>
+
+✏️ <b>Job posters:</b> typo in your post? Tap <b>Edit</b> in /my or My jobs. The card here is updated in place, and anyone who applied is told.
+✅ Mark filled · 🗑 Delete · ♻️ Reopen: one tap each.
+🏁 Mark a job <b>Completed</b> or <b>No-show</b> in the bot.
+
+📞 <b>Dentists &amp; DSAs:</b> add your phone number once so applying is one tap. A clinic sees it only after accepting you.
+
+<i>Baru: poster boleh Edit iklan, Tandakan Penuh, Padam atau Buka Semula. Tambah nombor telefon sekali untuk memohon dengan satu tekan.</i>`;
+
 // Owner 8 Dec: 💬 Feedback & Support (closed topic; messages go privately to admins through the bot)
 export const FEEDBACK_PIN = `💬 <b>Feedback &amp; Support</b>
 

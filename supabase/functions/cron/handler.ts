@@ -19,7 +19,7 @@ import { esc } from "../_shared/card.ts";
 import { json } from "../_shared/db.ts";
 import { runSetup, type Phase } from "../_shared/setup.ts";
 import { runSelftest } from "./selftest.ts";
-import { ONBOARD_ANNOUNCE, ONBOARD_SHORT, INVITE, inviteWa } from "../_shared/copy.ts";
+import { ONBOARD_ANNOUNCE, ONBOARD_SHORT, UPDATE_ANNOUNCE, INVITE, inviteWa } from "../_shared/copy.ts";
 
 /** Owner 12 Dec: forwardable join invite → admins' DMs only (never the group). Telegram version with buttons + WhatsApp text. */
 export async function sendInvite(ctx: Ctx) {
@@ -34,6 +34,32 @@ export async function sendInvite(ctx: Ctx) {
     }
   }
   return { invite_sent_to: sent.length };
+}
+
+/** 29 Dec "what's new" post with the 10 s guide video. Default = preview to admins' DMs. Group post needs confirm=yes (owner OK). Sent once, no pin (no @all ping). */
+export async function announceUpdate(ctx: Ctx, confirm: boolean) {
+  // the owner DMs the mp4 to the bot (admins only, caption "/announcevideo"); we reuse its Telegram file_id: no storage, no keys
+  const [vid] = await ctx.sql`select entity_id from audit_log where action = 'announce_video' order by id desc limit 1`;
+  const video: string | null = vid?.entity_id ?? null;
+  const markup = kb([[{ text: "▶️ Open LocumJom", url: `https://t.me/${ctx.env.TG_BOT_USERNAME}?start=ob_update` }], [{ text: "🌐 Web app", url: ctx.env.WEB_URL }]]);
+  const send = async (chat: number, pre = "") => {
+    if (video) {
+      const r = await ctx.tg.call<{ message_id: number }>("sendVideo", { chat_id: chat, video, caption: pre + UPDATE_ANNOUNCE, parse_mode: "HTML", supports_streaming: true, reply_markup: markup });
+      if (r.ok) return r;
+    }
+    return await ctx.tg.send(chat, pre + UPDATE_ANNOUNCE, { reply_markup: markup });   // text-only fallback
+  };
+  if (!confirm) {
+    const sent: number[] = [];
+    for (const a of ctx.env.TG_ADMIN_IDS) { const r = await send(a, "👀 <b>PREVIEW (not posted)</b>\n\n"); if (r.ok) sent.push(a); }
+    return { preview_sent_to: sent.length, video: !!video };
+  }
+  const [done] = await ctx.sql`select 1 from audit_log where action = 'announce_update_1229' limit 1`;
+  if (done) return { skipped: "already announced" };
+  const r = await send(ctx.env.TG_GROUP_ID);
+  if (!r.ok || !r.result) return { error: r.description ?? "send failed" };
+  await ctx.sql`insert into audit_log (actor, action, entity, entity_id) values ('cron', 'announce_update_1229', 'tg_message', ${String(r.result.message_id)})`;
+  return { announced: r.result.message_id };
 }
 
 /** D-37 onboarding announcement. Default = preview to admins' DMs only. Group post + pin needs confirm=yes (owner OK). Sent once. */
@@ -117,6 +143,7 @@ export async function handleCron(ctx: Ctx, req: Request) {
     if (r.ok) await ctx.sql`update feedback set status = 'replied', replied_at = now() where id = ${f.id}`;
     return json({ ok: !!r.ok, error: r.description ?? null });
   }
+  if (job === "announce_update") return json(await announceUpdate(ctx, new URL(req.url).searchParams.get("confirm") === "yes"));
   if (job === "announce_onboard") { const q = new URL(req.url).searchParams; return json(await announceOnboard(ctx, q.get("confirm") === "yes", q.get("v") === "short" ? "short" : "full")); }
   if (job === "backup") return json(await runBackup(ctx));
   if (job === "weekly") return json(await runWeekly(ctx, new URL(req.url).searchParams.get("preview") === "1"));

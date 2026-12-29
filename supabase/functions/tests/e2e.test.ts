@@ -29,7 +29,7 @@ function fakeTg() {
     const method = String(url).split("/").pop()!;
     const body = JSON.parse(String(init.body));
     calls.push({ method, body });
-    const result = method === "sendMessage" ? { message_id: ++mid } : true;
+    const result = method === "sendMessage" || method === "sendVideo" ? { message_id: ++mid } : true;
     return new Response(JSON.stringify({ ok: true, result }));
   }) as typeof fetch;
   return { tg: new Tg(env.TG_BOT_TOKEN, f, 0), calls };
@@ -839,5 +839,26 @@ Deno.test({ name: "F0009: poster edits rate/dates in place, applicants told, sta
   // 7) edit form data
   const form = await call("GET", `/me/listings/${ref}`, undefined, tok);
   assertEquals([form.status, form.body.rate_rm, form.body.slots.length], [200, "15.00", 1]);
+  await sql.end();
+});
+
+Deno.test({ name: "announce_update: preview goes to admins only; group post needs confirm and happens once", ignore: !DB, sanitizeResources: false, sanitizeOps: false }, async () => {
+  const sql = postgres(DB!, { prepare: false, max: 2, types: { bigint: postgres.BigInt }, transform: { undefined: null }, onnotice: () => {} });
+  const { tg, calls } = fakeTg();
+  const ctx: Ctx = { sql: sql as any, tg, env, now: () => new Date() };
+  const { announceUpdate } = await import("../cron/handler.ts");
+  const toGroup = () => calls.filter((c) => c.body.chat_id === GROUP && (c.method === "sendMessage" || c.method === "sendVideo"));
+  await handleUpdate(ctx, { update_id: 99001, message: { message_id: 5, date: 1, chat: { id: ADMIN, type: "private" }, from: user(ADMIN, "Admin"), caption: "/announcevideo", video: { file_id: "VID123", duration: 10 } } } as any);
+  calls.length = 0;
+  const p = await announceUpdate(ctx, false);
+  assert((p as any).preview_sent_to >= 1 && toGroup().length === 0, "preview never reaches the group");
+  const a = await announceUpdate(ctx, true);
+  assert((a as any).announced, JSON.stringify(a));
+  assertEquals(toGroup().length, 1);
+  assertEquals(toGroup()[0].method, "sendVideo", "uses the stored video");
+  assertEquals(toGroup()[0].body.video, "VID123");
+  assert(String(toGroup()[0].body.text ?? toGroup()[0].body.caption).includes("What's new"));
+  assertEquals((await announceUpdate(ctx, true) as any).skipped, "already announced");
+  assertEquals(toGroup().length, 1, "once only");
   await sql.end();
 });

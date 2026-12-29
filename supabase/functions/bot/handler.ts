@@ -117,6 +117,10 @@ async function onPrivate(ctx: Ctx, msg: Any) {
       await clearStep(ctx, tgId);
     }
   }
+  if (msg.video && ctx.env.TG_ADMIN_IDS.includes(tgId) && String(msg.caption ?? "").startsWith("/announcevideo")) {   // admin stores the announcement video
+    await audit(ctx, String(tgId), "announce_video", "tg_file", msg.video.file_id);
+    return void await ctx.tg.send(tgId, "🎬 Video saved for the next announcement. Run the preview to see it.");
+  }
   if (msg.document) return await onCvUpload(ctx, p, msg.document);
   if (msg.photo && !text) return void await ctx.tg.send(tgId, CV_PHOTO);
 
