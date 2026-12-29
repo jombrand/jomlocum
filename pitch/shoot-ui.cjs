@@ -24,7 +24,8 @@ const applications = [
 ];
 const posted = [{ ref: 'V0201', status: 'open', kind: 'locum_vacancy', role_needed: 'dentist', clinic_name: 'Mutiara Dental Centre', first_date: '2026-12-20', applicants: [
   { id: 'p1', status: 'applied', created_at: hr(1), name: 'Dr. Aisyah', segment: 'gdp', mdc_no: '12345', apc_no: '2026/678', rating_avg: '4.9', rating_count: 5, years_experience: 4, has_cv: true, message: 'Available all day. I can start at 8:30.', reviewed: false, reported: false },
-  { id: 'p2', status: 'shortlisted', created_at: hr(4), name: 'Dr. Farid', segment: 'gdp', mdc_no: '22110', apc_no: '2026/411', rating_avg: '4.7', rating_count: 3, years_experience: 7, has_cv: false, reviewed: false, reported: false }] }];
+  { id: 'p2', status: 'shortlisted', created_at: hr(4), name: 'Dr. Farid', segment: 'gdp', mdc_no: '22110', apc_no: '2026/411', rating_avg: '4.7', rating_count: 3, years_experience: 7, has_cv: false, reviewed: false, reported: false }] },
+  { ref: 'V0198', status: 'filled', kind: 'locum_vacancy', role_needed: 'dsa', clinic_name: 'Mutiara Dental Centre', first_date: '2026-12-14', applicants: [] }];
 const alerts = [
   { id: 'al1', role_needed: 'dentist', state_ids: [15], district_ids: [], kinds: ['locum_vacancy'], min_rate_sen: null },
   { id: 'al2', role_needed: 'dentist', state_ids: [14], district_ids: [], kinds: ['locum_vacancy', 'permanent'], min_rate_sen: 100000 },
@@ -47,6 +48,7 @@ const J = (b, s = 200) => ({ status: s, contentType: 'application/json', body: J
       if (/\/apply$/.test(p)) return r.fulfill(J({ id: 'x' }));
       if (p === '/me/applications') return r.fulfill(J(applications));
       if (p === '/me/listings') return r.fulfill(J(posted));
+      if (p === '/me/listings/V0201') return r.fulfill(J({ ref: 'V0201', status: 'open', kind: 'locum_vacancy', role_needed: 'dentist', clinic_name: 'Mutiara Dental Centre', contact_name: 'Dr. Lim', state_id: 15, district_id: 101, area: 'Petaling Jaya', specialty: null, rate_rm: '1200.00', rate_unit: 'day', rate_percent: null, rate_note: null, requirements: null, notes: null, slots: [{ date: '2026-12-20', part: 'custom', start: '09:00', end: '17:00' }] }));
       if (p === '/alerts' && m === 'GET') return r.fulfill(J(alerts));
       if (p === '/events') return r.fulfill(J(events));
       return r.fulfill(J({}));
@@ -79,6 +81,8 @@ const J = (b, s = 200) => ({ status: s, contentType: 'application/json', body: J
   await go(pg, '/post'); await shot(pg, 'post'); await box(pg, 'post', 'chip', pg.getByRole('button', { name: /Locum needed/ }));
   await pg.evaluate(() => window.scrollTo(0, 450)); await shot(pg, 'post-2');
   await go(pg, '/my'); await shot(pg, 'my-listings'); await box(pg, 'my-listings', 'accept', pg.getByRole('button', { name: 'Accept' })); await box(pg, 'my-listings', 'applicant', pg.locator('.applicant'));
+  await box(pg, 'my-listings', 'edit', pg.getByRole('link', { name: /Edit/ })); await box(pg, 'my-listings', 'filled', pg.getByRole('button', { name: /Mark as filled/ })); await box(pg, 'my-listings', 'delete', pg.getByRole('button', { name: /Delete/ })); await box(pg, 'my-listings', 'reopen', pg.getByRole('button', { name: /Reopen/ }));
+  await go(pg, '/edit/V0201', 900); await pg.evaluate(() => window.scrollTo(0, 560)); await pg.waitForTimeout(200); await shot(pg, 'edit'); await box(pg, 'edit', 'rate', pg.locator('input[inputmode=decimal]')); await box(pg, 'edit', 'save', pg.getByRole('button', { name: /Save changes/ }));
   await go(pg, '/events/new'); await shot(pg, 'event-new'); await box(pg, 'event-new', 'submit', pg.getByRole('button', { name: /Submit for review/ }));
   require('node:fs').writeFileSync('ui/coords.json', JSON.stringify(C, null, 1));
   await b.close(); srv.kill();

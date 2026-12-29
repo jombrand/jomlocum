@@ -203,3 +203,17 @@ v7 = [
 open('dentist-journey.html', 'w').write(page('Dentist journey', 'The dentist journey', v7, 'Sample data shown', 44))
 print('built journey')
 print('built')
+
+# ── 10-second "what's new" guide (owner request 29 Dec): posters can edit, mark filled, delete, reopen
+vu = [
+ scene(0, 3.6, kick('New · fix a post') + H('h2', 'Typo in your post? <span class="hl">Edit it.</span>', .1)
+        + phone([dict(img='my-listings', d=0, o=1.6), dict(img='edit', d=1.6)], taps=[c('my-listings', 'edit') + (1.0,)],
+                rings=[r('my-listings', 'edit', .4, 1.5)], d=.2)
+        + vflow([('1', 'Tap Edit'), ('2', 'Fix rate, dates, clinic'), ('3', 'Save')], .9, .8)),
+ scene(3.6, 7.0, kick('New · one tap') + H('h2', 'Filled? <span class="hl">Mark it.</span> Changed mind? <span class="hl">Reopen.</span>', .1)
+        + phone([dict(img='my-listings', d=0)], taps=[c('my-listings', 'filled') + (1.4,)],
+                rings=[r('my-listings', 'filled', .5), r('my-listings', 'delete', 1.0)], calls=[('Applicants are told', *c('my-listings', 'filled'), 1.8, 'r')], d=.2)),
+ scene(7.0, 10, kick('Also new') + H('h2', 'Smoother for <span class="hl">everyone</span>.', .1)
+        + pt('✅', 'Mark jobs done in Telegram', 'Completed or no-show, from /my', .5) + pt('📞', 'Add your number once', 'Apply in one tap', 1.0) + pt('✏️', 'Posts update in place', 'The group card is edited, not reposted', 1.5)),
+]
+open('whats-new-guide.html', 'w').write(page("What's new", "What's new", vu, 'Sample data shown', 10))
